@@ -7,16 +7,20 @@ mesmo nível e aplica duas vezes conv 3×3 sem viés, BatchNorm e ReLU. A
 normalização do ImageNet é feita dentro do modelo, e a saída é um logit por
 pixel; a sigmoide fica fora, no adaptador que cumpre o port ``Segmentador``.
 
-A rede nasce sem pesos pré-treinados; o carregamento dos pesos do ImageNet,
-conferidos por hash, é outro passo.
+A rede nasce sem pesos pré-treinados; ``carregar_pesos_encoder`` põe no
+encoder os pesos do ImageNet de um arquivo local, conferido por hash e lido em
+modo estrito (A69).
 """
 
 from collections.abc import Sequence
+from pathlib import Path
 
 import torch
 from torch import nn
 from torch.nn import functional
 from torchvision.models import resnet18
+
+from .arquivos import sha256_do_arquivo
 
 FATOR_REDUCAO = 32
 CANAIS_FUNDO = 512
@@ -161,3 +165,50 @@ class UNetResNet18(nn.Module):
         for bloco, atalho in zip(self.decoder, (a4, a3, a2, a1, None), strict=True):
             x = bloco(x, atalho)
         return self.cabeca(x)
+
+
+CHAVES_CABECA_CLASSIFICACAO = frozenset({"fc.weight", "fc.bias"})
+
+
+def carregar_pesos_encoder(
+    modelo: UNetResNet18, caminho_pesos: Path, sha256_esperado: str
+) -> None:
+    """Põe no encoder os pesos de um arquivo da ResNet-18, com conferência.
+
+    O hash do arquivo é conferido antes de qualquer leitura. O arquivo é lido
+    com ``weights_only=True``, que recusa qualquer objeto além de tensores e
+    tipos simples, em vez de executar o que estiver embutido nele. A cabeça de
+    classificação (``fc.weight`` e ``fc.bias``) precisa estar no arquivo e é a
+    única coisa retirada; o resto entra no encoder em modo estrito, que falha
+    se sobrar ou faltar qualquer chave, ou se algum formato não bater.
+
+    Args:
+        modelo: A U-Net cujo encoder recebe os pesos; o decoder não muda.
+        caminho_pesos: Arquivo ``.pth`` do torchvision em disco.
+        sha256_esperado: Hash registrado no manifesto dos pesos.
+
+    Raises:
+        FileNotFoundError: Se o arquivo não existir.
+        ValueError: Se o hash não conferir ou o arquivo não trouxer a cabeça
+            de classificação.
+        pickle.UnpicklingError: Se o arquivo tiver objetos além de tensores.
+        RuntimeError: Se as chaves ou os formatos não corresponderem ao encoder.
+    """
+    obtido = sha256_do_arquivo(caminho_pesos)
+    if obtido != sha256_esperado:
+        raise ValueError(
+            f"O hash dos pesos não confere: esperado {sha256_esperado[:12]}, "
+            f"obtido {obtido[:12]}."
+        )
+    estado = torch.load(caminho_pesos, map_location="cpu", weights_only=True)
+    if not CHAVES_CABECA_CLASSIFICACAO <= set(estado):
+        raise ValueError(
+            "O arquivo não traz a cabeça de classificação (fc.weight e fc.bias): "
+            "não é o arquivo completo da ResNet-18 do torchvision."
+        )
+    sem_cabeca = {
+        chave: valor
+        for chave, valor in estado.items()
+        if chave not in CHAVES_CABECA_CLASSIFICACAO
+    }
+    modelo.encoder.load_state_dict(sem_cabeca, strict=True)

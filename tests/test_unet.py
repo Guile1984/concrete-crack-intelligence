@@ -3,9 +3,13 @@
 A rede é criada sem pesos pré-treinados: os testes conferem a arquitetura da
 A68 (formatos, atalhos, normalização, saída em logits, número de parâmetros)
 e que um passo de otimização reduz a perda, não a qualidade da segmentação.
+O carregamento dos pesos é testado com um arquivo falso, o ``state_dict`` de
+uma ResNet-18 aleatória numa pasta temporária, sem baixar nada (A69).
 O torch é importado dentro das funções, para que a job core, sem torch,
 consiga coletar este arquivo e apenas deixá-lo de fora pelo marcador.
 """
+
+from pathlib import Path
 
 import pytest
 
@@ -160,3 +164,113 @@ def test_um_passo_de_otimizacao_reduz_a_perda(rede) -> None:
     with torch.no_grad():
         depois = perda(modelo(x), alvo.float())
     assert depois.item() < antes.item()
+
+
+class NaoTensor:
+    """Objeto qualquer, que um arquivo de pesos honesto não traria."""
+
+
+def pesos_falsos(pasta: Path, editar=None) -> tuple[Path, str, dict]:
+    """Grava o ``state_dict`` de uma ResNet-18 aleatória, como o do torchvision.
+
+    Args:
+        pasta: Pasta temporária do teste.
+        editar: Função que altera o dicionário antes da gravação, ou None.
+
+    Returns:
+        O arquivo, o seu SHA-256 e o dicionário gravado.
+    """
+    import torch
+    from torchvision.models import resnet18
+
+    from concrete_crack.infrastructure.arquivos import sha256_do_arquivo
+
+    torch.manual_seed(123)
+    estado = resnet18(weights=None).state_dict()
+    if editar is not None:
+        editar(estado)
+    caminho = pasta / "resnet18-00000000.pth"
+    torch.save(estado, caminho)
+    return caminho, sha256_do_arquivo(caminho), estado
+
+
+def test_pesos_entram_no_encoder_e_o_decoder_nao_muda(rede, tmp_path: Path) -> None:
+    import copy
+
+    import torch
+
+    from concrete_crack.infrastructure.unet import carregar_pesos_encoder
+
+    modelo = copy.deepcopy(rede)
+    decoder_antes = copy.deepcopy(modelo.decoder.state_dict())
+    caminho, sha, estado = pesos_falsos(tmp_path)
+    carregar_pesos_encoder(modelo, caminho, sha)
+    recebido = modelo.encoder.state_dict()
+    assert set(recebido) == set(estado) - {"fc.weight", "fc.bias"}
+    assert len(recebido) == 120
+    assert all(torch.equal(recebido[chave], estado[chave]) for chave in recebido)
+    decoder_depois = modelo.decoder.state_dict()
+    assert all(torch.equal(decoder_antes[c], decoder_depois[c]) for c in decoder_antes)
+
+
+def test_hash_errado_e_recusado_antes_da_leitura(rede, tmp_path: Path) -> None:
+    import copy
+
+    from concrete_crack.infrastructure.unet import carregar_pesos_encoder
+
+    caminho, _, _ = pesos_falsos(tmp_path)
+    with pytest.raises(ValueError, match="hash dos pesos não confere"):
+        carregar_pesos_encoder(copy.deepcopy(rede), caminho, "0" * 64)
+
+
+def test_arquivo_sem_a_cabeca_de_classificacao_e_recusado(rede, tmp_path: Path) -> None:
+    import copy
+
+    from concrete_crack.infrastructure.unet import carregar_pesos_encoder
+
+    def sem_fc(estado: dict) -> None:
+        del estado["fc.weight"], estado["fc.bias"]
+
+    caminho, sha, _ = pesos_falsos(tmp_path, sem_fc)
+    with pytest.raises(ValueError, match="cabeça de classificação"):
+        carregar_pesos_encoder(copy.deepcopy(rede), caminho, sha)
+
+
+@pytest.mark.parametrize(
+    ("editar", "trecho"),
+    [
+        (lambda estado: estado.pop("layer4.1.bn2.weight"), "Missing key"),
+        (
+            lambda estado: estado.update({"extra.weight": estado["fc.bias"]}),
+            "Unexpected key",
+        ),
+        (
+            lambda estado: estado.update({"conv1.weight": estado["conv1.weight"][:32]}),
+            "size mismatch",
+        ),
+    ],
+)
+def test_chave_faltando_sobrando_ou_de_formato_errado_e_recusada(
+    rede, tmp_path: Path, editar, trecho: str
+) -> None:
+    import copy
+
+    from concrete_crack.infrastructure.unet import carregar_pesos_encoder
+
+    caminho, sha, _ = pesos_falsos(tmp_path, editar)
+    with pytest.raises(RuntimeError, match=trecho):
+        carregar_pesos_encoder(copy.deepcopy(rede), caminho, sha)
+
+
+def test_arquivo_com_objeto_que_nao_e_tensor_e_recusado(rede, tmp_path: Path) -> None:
+    import copy
+    import pickle
+
+    from concrete_crack.infrastructure.unet import carregar_pesos_encoder
+
+    def com_objeto(estado: dict) -> None:
+        estado["intruso"] = NaoTensor()
+
+    caminho, sha, _ = pesos_falsos(tmp_path, com_objeto)
+    with pytest.raises(pickle.UnpicklingError):
+        carregar_pesos_encoder(copy.deepcopy(rede), caminho, sha)
