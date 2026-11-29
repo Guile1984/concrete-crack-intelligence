@@ -92,6 +92,18 @@ def caminho_manifesto_pesos(raiz: Path) -> Path:
     return raiz / "manifests" / "pesos_embeddings.json"
 
 
+def caminho_manifesto_pesos_unet(raiz: Path) -> Path:
+    """Devolve o caminho do manifesto dos pesos do encoder da U-Net (A69).
+
+    Args:
+        raiz: Raiz do projeto.
+
+    Returns:
+        O caminho de ``manifests/pesos_unet.json``.
+    """
+    return raiz / "manifests" / "pesos_unet.json"
+
+
 def pasta_modelos(raiz: Path) -> Path:
     """Devolve a pasta dos pesos de redes pré-treinadas (fora do Git).
 
