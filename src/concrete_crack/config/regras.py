@@ -151,6 +151,12 @@ class RegrasPreRegistradas:
             pesar pelo tamanho e não pelo tile onde caiu (A71).
         peso_positivo_bce: Peso extra da fissura na BCE (``pos_weight``); 1 é
             sem peso extra, para a BCE manter as probabilidades calibradas.
+        razao_vazios_por_fissura: Tiles sem fissura sorteados, a cada época do
+            treino, para cada tile com fissura; todos os tiles com fissura
+            entram em toda época (A72).
+        lotes_estratificados: Se cada lote do treino leva a mesma proporção de
+            tiles com e sem fissura, o que elimina o lote todo vazio, em que a
+            Dice no lote fica hipersensível (A72).
     """
 
     proporcao_treino: float = 0.70
@@ -256,6 +262,8 @@ class RegrasPreRegistradas:
     epsilon_dice: float = 1.0
     agregacao_dice: str = "lote"
     peso_positivo_bce: float = 1.0
+    razao_vazios_por_fissura: float = 1.0
+    lotes_estratificados: bool = True
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -506,6 +514,15 @@ class RegrasPreRegistradas:
             raise ValueError("A agregação da Dice deve ser lote.")
         if self.peso_positivo_bce < 1:
             raise ValueError("O peso positivo da BCE deve ser >= 1.")
+        self._validar_amostragem()
+
+    def _validar_amostragem(self) -> None:
+        """Recusa uma amostragem de tiles do treino sem tiles vazios."""
+        if self.razao_vazios_por_fissura <= 0:
+            raise ValueError(
+                "A razão de vazios por tile com fissura deve ser positiva: o "
+                "treino precisa de tiles sem fissura."
+            )
 
 
 REGRAS = RegrasPreRegistradas()

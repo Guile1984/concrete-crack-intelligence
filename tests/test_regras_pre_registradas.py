@@ -490,3 +490,14 @@ def test_bce_sem_peso_extra_para_a_fissura() -> None:
 def test_perda_invalida_e_recusada(mudancas: dict[str, object], trecho: str) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_um_vazio_sorteado_por_tile_com_fissura_em_lotes_estratificados() -> None:
+    assert REGRAS.razao_vazios_por_fissura == 1.0
+    assert REGRAS.lotes_estratificados is True
+
+
+@pytest.mark.parametrize("razao", [0.0, -1.0])
+def test_treino_sem_tiles_vazios_e_recusado(razao: float) -> None:
+    with pytest.raises(ValueError, match="razão de vazios"):
+        replace(REGRAS, razao_vazios_por_fissura=razao)
