@@ -142,6 +142,15 @@ class RegrasPreRegistradas:
         fator_reducao_unet: Redução total da entrada até o fundo do encoder
             (2 elevado ao número de reduções); o lado da entrada precisa ser
             múltiplo dele para os atalhos casarem com a subida (A68).
+        peso_bce: Peso da BCE na perda de treino (A71).
+        peso_dice: Peso da Dice soft na perda de treino (A71).
+        epsilon_dice: Constante somada ao numerador e ao denominador da Dice
+            soft; evita 0/0 e dá nota perfeita a um tile vazio sem marcação.
+        agregacao_dice: Onde a Dice soft é calculada: "lote" soma as três
+            parcelas de todos os tiles do lote numa conta só, para o erro
+            pesar pelo tamanho e não pelo tile onde caiu (A71).
+        peso_positivo_bce: Peso extra da fissura na BCE (``pos_weight``); 1 é
+            sem peso extra, para a BCE manter as probabilidades calibradas.
     """
 
     proporcao_treino: float = 0.70
@@ -242,6 +251,11 @@ class RegrasPreRegistradas:
     media_normalizacao: tuple[float, float, float] = (0.485, 0.456, 0.406)
     desvio_normalizacao: tuple[float, float, float] = (0.229, 0.224, 0.225)
     fator_reducao_unet: int = 32
+    peso_bce: float = 1.0
+    peso_dice: float = 1.0
+    epsilon_dice: float = 1.0
+    agregacao_dice: str = "lote"
+    peso_positivo_bce: float = 1.0
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -478,6 +492,20 @@ class RegrasPreRegistradas:
             raise ValueError(
                 "A normalização precisa de 3 médias em [0, 1] e 3 desvios positivos."
             )
+        self._validar_perda()
+
+    def _validar_perda(self) -> None:
+        """Recusa uma perda de treino com pesos ou parâmetros inválidos."""
+        if min(self.peso_bce, self.peso_dice) < 0 or not (
+            self.peso_bce or self.peso_dice
+        ):
+            raise ValueError("Os pesos da perda devem ser >= 0 e não ambos zero.")
+        if self.epsilon_dice <= 0:
+            raise ValueError("O ε da Dice deve ser positivo.")
+        if self.agregacao_dice not in {"lote"}:
+            raise ValueError("A agregação da Dice deve ser lote.")
+        if self.peso_positivo_bce < 1:
+            raise ValueError("O peso positivo da BCE deve ser >= 1.")
 
 
 REGRAS = RegrasPreRegistradas()

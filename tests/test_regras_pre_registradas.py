@@ -462,3 +462,31 @@ def test_arquitetura_da_unet_invalida_e_recusada(
 ) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_perda_e_bce_mais_dice_com_pesos_iguais() -> None:
+    assert (REGRAS.peso_bce, REGRAS.peso_dice) == (1.0, 1.0)
+
+
+def test_dice_soft_somada_no_lote_com_epsilon_1() -> None:
+    assert REGRAS.epsilon_dice == 1.0
+    assert REGRAS.agregacao_dice == "lote"
+
+
+def test_bce_sem_peso_extra_para_a_fissura() -> None:
+    assert REGRAS.peso_positivo_bce == 1.0
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"peso_bce": -1.0}, "pesos da perda"),
+        ({"peso_bce": 0.0, "peso_dice": 0.0}, "pesos da perda"),
+        ({"epsilon_dice": 0.0}, "ε da Dice"),
+        ({"agregacao_dice": "tile"}, "agregação"),
+        ({"peso_positivo_bce": 0.5}, "peso positivo"),
+    ],
+)
+def test_perda_invalida_e_recusada(mudancas: dict[str, object], trecho: str) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)
