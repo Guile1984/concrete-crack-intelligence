@@ -522,3 +522,43 @@ def test_aumento_com_8_orientacoes_e_brilho_e_contraste_de_20_por_cento() -> Non
 def test_aumento_invalido_e_recusado(mudancas: dict[str, object], trecho: str) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_adamw_com_os_parametros_padrao_e_decaimento_de_1_por_cento() -> None:
+    assert REGRAS.otimizador == "adamw"
+    assert REGRAS.betas_adam == (0.9, 0.999)
+    assert REGRAS.epsilon_adam == 1e-8
+    assert REGRAS.decaimento_pesos == 0.01
+
+
+def test_taxa_de_1e_3_no_decoder_e_um_decimo_no_encoder() -> None:
+    assert REGRAS.taxa_aprendizado == 1e-3
+    assert REGRAS.fracao_taxa_encoder == 0.1
+
+
+def test_30_epocas_com_1_de_aquecimento_cosseno_e_lote_de_8() -> None:
+    assert REGRAS.n_epocas == 30
+    assert REGRAS.epocas_aquecimento == 1
+    assert REGRAS.programacao_taxa == "cosseno"
+    assert REGRAS.tamanho_lote == 8
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"otimizador": "sgd"}, "otimizador"),
+        ({"betas_adam": (0.9, 1.0)}, "betas"),
+        ({"taxa_aprendizado": 0.0}, "taxa de aprendizado"),
+        ({"fracao_taxa_encoder": 0.0}, "fração da taxa"),
+        ({"fracao_taxa_encoder": 1.5}, "fração da taxa"),
+        ({"decaimento_pesos": -0.1}, "decaimento"),
+        ({"programacao_taxa": "constante"}, "programação"),
+        ({"epocas_aquecimento": 30}, "aquecimento"),
+        ({"tamanho_lote": 7}, "tamanho do lote"),
+    ],
+)
+def test_otimizacao_invalida_e_recusada(
+    mudancas: dict[str, object], trecho: str
+) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)

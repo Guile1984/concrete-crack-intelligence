@@ -164,6 +164,21 @@ class RegrasPreRegistradas:
             forma uniforme a cada uso do tile; a máscara não muda (A73).
         faixa_contraste: Faixa do fator c do contraste em torno da média em
             cinza do tile, sorteado da mesma forma (A73).
+        otimizador: Otimizador do treino (A74).
+        betas_adam: β₁ e β₂ das médias móveis do gradiente e do seu quadrado.
+        epsilon_adam: Constante que evita a divisão por zero no passo do Adam.
+        taxa_aprendizado: η máximo do decoder e da cabeça, que nascem
+            aleatórios (A74).
+        fracao_taxa_encoder: Fração do η que o encoder pré-treinado recebe,
+            para não apagar o que aprendeu no ImageNet (A74).
+        decaimento_pesos: λ do AdamW, aplicado a todos os parâmetros.
+        epocas_aquecimento: Épocas iniciais em que o η cresce em linha reta de
+            0 ao máximo, passo a passo (A74).
+        programacao_taxa: Como o η cai depois do aquecimento: cosseno até 0,
+            atualizado a cada passo (A74).
+        n_epocas: Épocas de cada treino (A74).
+        tamanho_lote: Tiles por lote; precisa se dividir na razão de vazios
+            da A72 em partes inteiras (A74).
     """
 
     proporcao_treino: float = 0.70
@@ -274,6 +289,16 @@ class RegrasPreRegistradas:
     orientacoes_aumento: int = 8
     faixa_brilho: tuple[float, float] = (0.8, 1.2)
     faixa_contraste: tuple[float, float] = (0.8, 1.2)
+    otimizador: str = "adamw"
+    betas_adam: tuple[float, float] = (0.9, 0.999)
+    epsilon_adam: float = 1e-8
+    taxa_aprendizado: float = 1e-3
+    fracao_taxa_encoder: float = 0.1
+    decaimento_pesos: float = 0.01
+    epocas_aquecimento: int = 1
+    programacao_taxa: str = "cosseno"
+    n_epocas: int = 30
+    tamanho_lote: int = 8
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -548,6 +573,34 @@ class RegrasPreRegistradas:
                     f"A faixa de {nome} deve ter dois valores, o primeiro "
                     "positivo, e conter o 1 (sem mudança)."
                 )
+        self._validar_otimizacao()
+
+    def _validar_otimizacao(self) -> None:
+        """Recusa um otimizador, uma programação ou um lote inválidos."""
+        if self.otimizador not in {"adamw"}:
+            raise ValueError("O otimizador deve ser adamw.")
+        if len(self.betas_adam) != 2 or any(
+            not 0 < beta < 1 for beta in self.betas_adam
+        ):
+            raise ValueError("Os dois betas do Adam devem estar em (0, 1).")
+        if self.epsilon_adam <= 0 or self.taxa_aprendizado <= 0:
+            raise ValueError("O ε do Adam e a taxa de aprendizado devem ser positivos.")
+        if not 0 < self.fracao_taxa_encoder <= 1:
+            raise ValueError("A fração da taxa do encoder deve estar em (0, 1].")
+        if self.decaimento_pesos < 0:
+            raise ValueError("O decaimento de pesos não pode ser negativo.")
+        if self.programacao_taxa not in {"cosseno"}:
+            raise ValueError("A programação da taxa deve ser cosseno.")
+        if not 0 <= self.epocas_aquecimento < self.n_epocas:
+            raise ValueError(
+                "O aquecimento deve ter de 0 a menos que o número de épocas."
+            )
+        por_lote = self.tamanho_lote / (1 + self.razao_vazios_por_fissura)
+        if self.lotes_estratificados and (por_lote < 1 or not por_lote.is_integer()):
+            raise ValueError(
+                "O tamanho do lote deve se dividir na razão de vazios da A72 em "
+                "partes inteiras."
+            )
 
 
 REGRAS = RegrasPreRegistradas()
