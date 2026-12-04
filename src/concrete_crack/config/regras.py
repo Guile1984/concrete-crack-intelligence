@@ -157,6 +157,13 @@ class RegrasPreRegistradas:
         lotes_estratificados: Se cada lote do treino leva a mesma proporção de
             tiles com e sem fissura, o que elimina o lote todo vazio, em que a
             Dice no lote fica hipersensível (A72).
+        orientacoes_aumento: Orientações exatas sorteadas, com a mesma chance,
+            no aumento de dados do treino: 8 são as 4 rotações de 90° com e sem
+            espelho, que só trocam pixels de lugar, sem interpolação (A73).
+        faixa_brilho: Faixa do fator b que multiplica a imagem, sorteado de
+            forma uniforme a cada uso do tile; a máscara não muda (A73).
+        faixa_contraste: Faixa do fator c do contraste em torno da média em
+            cinza do tile, sorteado da mesma forma (A73).
     """
 
     proporcao_treino: float = 0.70
@@ -264,6 +271,9 @@ class RegrasPreRegistradas:
     peso_positivo_bce: float = 1.0
     razao_vazios_por_fissura: float = 1.0
     lotes_estratificados: bool = True
+    orientacoes_aumento: int = 8
+    faixa_brilho: tuple[float, float] = (0.8, 1.2)
+    faixa_contraste: tuple[float, float] = (0.8, 1.2)
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -523,6 +533,21 @@ class RegrasPreRegistradas:
                 "A razão de vazios por tile com fissura deve ser positiva: o "
                 "treino precisa de tiles sem fissura."
             )
+        self._validar_aumento()
+
+    def _validar_aumento(self) -> None:
+        """Recusa um aumento de dados com orientações ou faixas inválidas."""
+        if self.orientacoes_aumento not in {1, 4, 8}:
+            raise ValueError("As orientações do aumento devem ser 1, 4 ou 8.")
+        for nome, faixa in (
+            ("brilho", self.faixa_brilho),
+            ("contraste", self.faixa_contraste),
+        ):
+            if len(faixa) != 2 or not 0 < faixa[0] <= 1 <= faixa[1]:
+                raise ValueError(
+                    f"A faixa de {nome} deve ter dois valores, o primeiro "
+                    "positivo, e conter o 1 (sem mudança)."
+                )
 
 
 REGRAS = RegrasPreRegistradas()

@@ -501,3 +501,24 @@ def test_um_vazio_sorteado_por_tile_com_fissura_em_lotes_estratificados() -> Non
 def test_treino_sem_tiles_vazios_e_recusado(razao: float) -> None:
     with pytest.raises(ValueError, match="razão de vazios"):
         replace(REGRAS, razao_vazios_por_fissura=razao)
+
+
+def test_aumento_com_8_orientacoes_e_brilho_e_contraste_de_20_por_cento() -> None:
+    assert REGRAS.orientacoes_aumento == 8
+    assert REGRAS.faixa_brilho == (0.8, 1.2)
+    assert REGRAS.faixa_contraste == (0.8, 1.2)
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"orientacoes_aumento": 2}, "orientações"),
+        ({"faixa_brilho": (0.0, 1.2)}, "faixa de brilho"),
+        ({"faixa_brilho": (1.1, 1.3)}, "faixa de brilho"),
+        ({"faixa_contraste": (0.8,)}, "faixa de contraste"),
+        ({"faixa_contraste": (0.5, 0.9)}, "faixa de contraste"),
+    ],
+)
+def test_aumento_invalido_e_recusado(mudancas: dict[str, object], trecho: str) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)
