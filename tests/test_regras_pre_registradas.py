@@ -562,3 +562,29 @@ def test_otimizacao_invalida_e_recusada(
 ) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_encoder_congelado_na_epoca_1_e_aquecido_na_epoca_2() -> None:
+    assert REGRAS.epocas_encoder_congelado == 1
+    assert REGRAS.epocas_aquecimento_encoder == 1
+
+
+def test_batchnorms_do_encoder_com_as_estatisticas_do_imagenet() -> None:
+    assert REGRAS.estatisticas_bn_encoder == "imagenet"
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"epocas_encoder_congelado": -1}, "negativas"),
+        ({"epocas_aquecimento_encoder": -1}, "negativas"),
+        ({"epocas_encoder_congelado": 29}, "época de cosseno"),
+        ({"epocas_aquecimento_encoder": 29}, "época de cosseno"),
+        ({"estatisticas_bn_encoder": "grupo"}, "estatísticas das BatchNorms"),
+    ],
+)
+def test_congelamento_invalido_e_recusado(
+    mudancas: dict[str, object], trecho: str
+) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)

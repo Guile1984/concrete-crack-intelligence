@@ -179,6 +179,14 @@ class RegrasPreRegistradas:
         n_epocas: Épocas de cada treino (A74).
         tamanho_lote: Tiles por lote; precisa se dividir na razão de vazios
             da A72 em partes inteiras (A74).
+        epocas_encoder_congelado: Épocas iniciais em que o η do encoder é 0:
+            só o decoder e a cabeça aprendem, enquanto as médias do Adam do
+            encoder se aquecem (A75).
+        epocas_aquecimento_encoder: Épocas, logo depois do congelamento, em
+            que o η do encoder cresce em linha reta de 0 ao máximo (A75).
+        estatisticas_bn_encoder: Estatísticas das BatchNorms do encoder:
+            "imagenet" as mantém em avaliação o treino todo, com a média e a
+            variância do ImageNet; "lote" as deixaria em modo de treino (A75).
     """
 
     proporcao_treino: float = 0.70
@@ -299,6 +307,9 @@ class RegrasPreRegistradas:
     programacao_taxa: str = "cosseno"
     n_epocas: int = 30
     tamanho_lote: int = 8
+    epocas_encoder_congelado: int = 1
+    epocas_aquecimento_encoder: int = 1
+    estatisticas_bn_encoder: str = "imagenet"
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -600,6 +611,27 @@ class RegrasPreRegistradas:
             raise ValueError(
                 "O tamanho do lote deve se dividir na razão de vazios da A72 em "
                 "partes inteiras."
+            )
+        self._validar_congelamento()
+
+    def _validar_congelamento(self) -> None:
+        """Recusa um congelamento do encoder sem épocas de cosseno ou inválido."""
+        if min(self.epocas_encoder_congelado, self.epocas_aquecimento_encoder) < 0:
+            raise ValueError(
+                "As épocas de encoder congelado e de aquecimento do encoder não "
+                "podem ser negativas."
+            )
+        if (
+            self.epocas_encoder_congelado + self.epocas_aquecimento_encoder
+            >= self.n_epocas
+        ):
+            raise ValueError(
+                "O encoder precisa de pelo menos uma época de cosseno: congelado "
+                "mais aquecimento deve ficar abaixo do número de épocas."
+            )
+        if self.estatisticas_bn_encoder not in {"imagenet", "lote"}:
+            raise ValueError(
+                "As estatísticas das BatchNorms do encoder devem ser imagenet ou lote."
             )
 
 
