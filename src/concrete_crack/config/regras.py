@@ -201,6 +201,11 @@ class RegrasPreRegistradas:
             GPU; os pesos e a perda ficam sempre em float32 (A76).
         permitir_tf32: Se as contas pedidas em float32 podem usar o TF32 dos
             tensor cores; desligado, para float32 ser float32 (A76).
+        copias_last: Quantas cópias do checkpoint de retomada ficam no Drive:
+            o novo só substitui o anterior depois de relido e conferido (A77).
+        tamanho_minimo_selecao_s1: Tamanho mínimo de componente, em pixels,
+            na escolha dos checkpoints do S1; 0 é sem limpeza, que a rede só
+            ajusta na Sprint 4a (A65, A77).
     """
 
     proporcao_treino: float = 0.70
@@ -336,6 +341,8 @@ class RegrasPreRegistradas:
         ("T4", "float16"),
     )
     permitir_tf32: bool = False
+    copias_last: int = 2
+    tamanho_minimo_selecao_s1: int = 0
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -700,6 +707,17 @@ class RegrasPreRegistradas:
             raise ValueError(
                 "A precisão por GPU deve ter GPUs distintas e precisões entre "
                 "float32, float16 e bfloat16."
+            )
+        self._validar_checkpoints()
+
+    def _validar_checkpoints(self) -> None:
+        """Recusa um last sem cópia ou uma seleção do S1 fora da grade."""
+        if self.copias_last < 1:
+            raise ValueError("As cópias do last devem ser pelo menos 1.")
+        if self.tamanho_minimo_selecao_s1 not in self.tamanhos_minimos_frangi:
+            raise ValueError(
+                "O tamanho mínimo da seleção do S1 deve estar na grade de "
+                "tamanhos mínimos do Frangi."
             )
 
 

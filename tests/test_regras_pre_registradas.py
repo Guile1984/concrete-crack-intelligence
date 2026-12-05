@@ -633,3 +633,23 @@ def test_reprodutibilidade_invalida_e_recusada(
 ) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_last_com_duas_copias_e_selecao_do_s1_sem_limpeza() -> None:
+    assert REGRAS.copias_last == 2
+    assert REGRAS.tamanho_minimo_selecao_s1 == 0
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"copias_last": 0}, "cópias do last"),
+        ({"tamanho_minimo_selecao_s1": 50}, "seleção do S1"),
+        ({"tamanho_minimo_selecao_s1": -1}, "seleção do S1"),
+    ],
+)
+def test_checkpoints_invalidos_sao_recusados(
+    mudancas: dict[str, object], trecho: str
+) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)
