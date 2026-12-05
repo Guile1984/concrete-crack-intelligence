@@ -588,3 +588,48 @@ def test_congelamento_invalido_e_recusado(
 ) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_tres_seeds_de_treino_com_datas_proprias() -> None:
+    assert REGRAS.seeds_treino == (20261205, 20261206, 20261207)
+    assert len(REGRAS.seeds_treino) == REGRAS.n_seeds_por_configuracao
+
+
+def test_propositos_das_sementes_lotes_aumento_e_pesos_iniciais() -> None:
+    assert dict(REGRAS.propositos_semente) == {
+        "lotes": 1,
+        "aumento": 2,
+        "pesos_iniciais": 3,
+    }
+
+
+def test_modo_deterministico_ligado_e_tf32_desligado() -> None:
+    assert REGRAS.modo_deterministico is True
+    assert REGRAS.permitir_tf32 is False
+
+
+def test_bfloat16_na_l4_e_float16_na_t4() -> None:
+    assert dict(REGRAS.precisao_por_gpu) == {"L4": "bfloat16", "T4": "float16"}
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"seeds_treino": (20261205, 20261206)}, "seeds do treino"),
+        ({"seeds_treino": (20261205, 20261205, 20261207)}, "seeds do treino"),
+        ({"seeds_treino": (0, 20261206, 20261207)}, "seeds do treino"),
+        ({"seeds_treino": (20261022, 20261206, 20261207)}, "seeds do treino"),
+        ({"propositos_semente": (("lotes", 1), ("aumento", 0))}, "propósitos"),
+        ({"propositos_semente": (("lotes", 1), ("aumento", 1))}, "propósitos"),
+        ({"precisao_por_gpu": (("L4", "int8"),)}, "precisão por GPU"),
+        (
+            {"precisao_por_gpu": (("L4", "bfloat16"), ("L4", "float16"))},
+            "precisão por GPU",
+        ),
+    ],
+)
+def test_reprodutibilidade_invalida_e_recusada(
+    mudancas: dict[str, object], trecho: str
+) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)

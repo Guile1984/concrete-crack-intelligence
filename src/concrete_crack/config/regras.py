@@ -187,6 +187,20 @@ class RegrasPreRegistradas:
         estatisticas_bn_encoder: Estatísticas das BatchNorms do encoder:
             "imagenet" as mantém em avaliação o treino todo, com a média e a
             variância do ImageNet; "lote" as deixaria em modo de treino (A75).
+        seeds_treino: Sementes dos treinos, as mesmas em toda configuração
+            comparada, para a comparação ser pareada por semente; um
+            experimento de seed única usa a primeira (A76).
+        propositos_semente: Código de cada propósito de sorteio, sempre o
+            último elemento da tupla da semente; nunca zero, porque o NumPy
+            completa a semente com zeros e um zero no fim faria duas tuplas
+            diferentes darem o mesmo gerador (A76).
+        modo_deterministico: Se o treino liga os algoritmos determinísticos do
+            PyTorch, desliga o benchmark do cuDNN e fixa o workspace do cuBLAS
+            (A76).
+        precisao_por_gpu: Precisão das contas das camadas (autocast) em cada
+            GPU; os pesos e a perda ficam sempre em float32 (A76).
+        permitir_tf32: Se as contas pedidas em float32 podem usar o TF32 dos
+            tensor cores; desligado, para float32 ser float32 (A76).
     """
 
     proporcao_treino: float = 0.70
@@ -310,6 +324,18 @@ class RegrasPreRegistradas:
     epocas_encoder_congelado: int = 1
     epocas_aquecimento_encoder: int = 1
     estatisticas_bn_encoder: str = "imagenet"
+    seeds_treino: tuple[int, ...] = (20261205, 20261206, 20261207)
+    propositos_semente: tuple[tuple[str, int], ...] = (
+        ("lotes", 1),
+        ("aumento", 2),
+        ("pesos_iniciais", 3),
+    )
+    modo_deterministico: bool = True
+    precisao_por_gpu: tuple[tuple[str, str], ...] = (
+        ("L4", "bfloat16"),
+        ("T4", "float16"),
+    )
+    permitir_tf32: bool = False
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -632,6 +658,48 @@ class RegrasPreRegistradas:
         if self.estatisticas_bn_encoder not in {"imagenet", "lote"}:
             raise ValueError(
                 "As estatísticas das BatchNorms do encoder devem ser imagenet ou lote."
+            )
+        self._validar_reprodutibilidade()
+
+    def _validar_reprodutibilidade(self) -> None:
+        """Recusa sementes, propósitos de sorteio ou precisões inválidos."""
+        seeds = self.seeds_treino
+        outras = {
+            self.seed_split,
+            self.seed_inspecao_mascaras,
+            self.seed_controle_duplicatas,
+            self.seed_bootstrap,
+            self.seed_c_frangi,
+        }
+        if (
+            len(seeds) != self.n_seeds_por_configuracao
+            or len(set(seeds)) != len(seeds)
+            or any(not 0 < seed < 2**32 for seed in seeds)
+            or set(seeds) & outras
+        ):
+            raise ValueError(
+                "As seeds do treino devem ser n_seeds_por_configuracao, distintas, "
+                "de 1 a 2³² − 1 e diferentes das outras sementes do projeto."
+            )
+        nomes = [nome for nome, _ in self.propositos_semente]
+        codigos = [codigo for _, codigo in self.propositos_semente]
+        if (
+            not nomes
+            or len(set(nomes)) != len(nomes)
+            or len(set(codigos)) != len(codigos)
+            or min(codigos) < 1
+        ):
+            raise ValueError("Os propósitos das sementes devem ser distintos e >= 1.")
+        gpus = [gpu for gpu, _ in self.precisao_por_gpu]
+        precisoes = {precisao for _, precisao in self.precisao_por_gpu}
+        if (
+            not gpus
+            or len(set(gpus)) != len(gpus)
+            or not precisoes <= {"float32", "float16", "bfloat16"}
+        ):
+            raise ValueError(
+                "A precisão por GPU deve ter GPUs distintas e precisões entre "
+                "float32, float16 e bfloat16."
             )
 
 
