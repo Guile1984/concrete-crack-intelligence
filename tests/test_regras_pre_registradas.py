@@ -653,3 +653,30 @@ def test_checkpoints_invalidos_sao_recusados(
 ) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_previsao_com_50_por_cento_e_validacao_da_epoca_sem_sobreposicao() -> None:
+    assert REGRAS.sobreposicao_previsao == 0.5
+    assert REGRAS.sobreposicao_validacao_epoca == 0.0
+
+
+def test_pesos_gaussianos_com_sigma_de_um_oitavo_e_piso_de_um_milesimo() -> None:
+    assert REGRAS.sigma_peso_tile == 0.125
+    assert REGRAS.peso_minimo_tile == 0.001
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"sobreposicao_previsao": 1.0}, "sobreposição"),
+        ({"sobreposicao_previsao": -0.1}, "sobreposição"),
+        ({"sobreposicao_previsao": 0.3}, "passo da previsão"),
+        ({"sobreposicao_validacao_epoca": 0.3}, "passo da previsão"),
+        ({"sigma_peso_tile": 0.0}, "σ do peso"),
+        ({"peso_minimo_tile": 0.0}, "peso mínimo"),
+        ({"peso_minimo_tile": 1.0}, "peso mínimo"),
+    ],
+)
+def test_previsao_invalida_e_recusada(mudancas: dict[str, object], trecho: str) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)

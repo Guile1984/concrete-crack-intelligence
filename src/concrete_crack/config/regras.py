@@ -206,6 +206,15 @@ class RegrasPreRegistradas:
         tamanho_minimo_selecao_s1: Tamanho mínimo de componente, em pixels,
             na escolha dos checkpoints do S1; 0 é sem limpeza, que a rede só
             ajusta na Sprint 4a (A65, A77).
+        sobreposicao_previsao: Fração do lado do tile em que tiles vizinhos se
+            sobrepõem na previsão de tudo o que decide ou é reportado: a
+            escolha final, a Sprint 4, os testes e a inferência (A78).
+        sobreposicao_validacao_epoca: Sobreposição na validação de cada época,
+            que só ranqueia os candidatos; 0 é a grade da A52 (A78).
+        sigma_peso_tile: Desvio-padrão da gaussiana que pesa cada ponto do
+            tile na remontagem, como fração do lado; o centro pesa mais (A78).
+        peso_minimo_tile: Piso do peso gaussiano, para nenhum pixel ficar com
+            soma de pesos zero (A78).
     """
 
     proporcao_treino: float = 0.70
@@ -343,6 +352,10 @@ class RegrasPreRegistradas:
     permitir_tf32: bool = False
     copias_last: int = 2
     tamanho_minimo_selecao_s1: int = 0
+    sobreposicao_previsao: float = 0.5
+    sobreposicao_validacao_epoca: float = 0.0
+    sigma_peso_tile: float = 0.125
+    peso_minimo_tile: float = 0.001
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -719,6 +732,27 @@ class RegrasPreRegistradas:
                 "O tamanho mínimo da seleção do S1 deve estar na grade de "
                 "tamanhos mínimos do Frangi."
             )
+        self._validar_previsao()
+
+    def _validar_previsao(self) -> None:
+        """Recusa uma sobreposição ou pesos de remontagem inválidos."""
+        for sobreposicao in (
+            self.sobreposicao_previsao,
+            self.sobreposicao_validacao_epoca,
+        ):
+            if not 0 <= sobreposicao < 1:
+                raise ValueError("A sobreposição da previsão deve estar em [0, 1).")
+            for lado in (self.lado_tile_nativo, self.lado_tile_reduzido):
+                passo = lado * (1 - sobreposicao)
+                if passo < 1 or not passo.is_integer():
+                    raise ValueError(
+                        "O passo da previsão deve ser um número inteiro de pixels "
+                        "nos dois lados de tile."
+                    )
+        if self.sigma_peso_tile <= 0:
+            raise ValueError("O σ do peso do tile deve ser positivo.")
+        if not 0 < self.peso_minimo_tile < 1:
+            raise ValueError("O peso mínimo do tile deve estar em (0, 1).")
 
 
 REGRAS = RegrasPreRegistradas()
