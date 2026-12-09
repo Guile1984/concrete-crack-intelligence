@@ -215,6 +215,25 @@ class RegrasPreRegistradas:
             tile na remontagem, como fração do lado; o centro pesa mais (A78).
         peso_minimo_tile: Piso do peso gaussiano, para nenhum pixel ficar com
             soma de pesos zero (A78).
+        queda_minima_curva: Menor variação do Dice de validação entre épocas
+            tratada como mudança nas regras de leitura das curvas; metade da
+            largura do intervalo do Frangi, arredondada para cima (A79).
+        distancia_minima_pico_fim: Épocas, no mínimo, entre o pico da
+            validação e o fim para declarar overfitting (A79).
+        epocas_pico_tardio: O pico entre estas últimas épocas é tardio, um
+            dos sinais de treino curto (A79).
+        janela_treino_curto: Épocas finais em que a subida da validação é
+            medida para declarar treino curto (A79).
+        janela_plato: Épocas finais em que a queda da perda de treino é
+            medida para rotular o platô alto (A79).
+        queda_relativa_plato: Queda relativa da perda de treino na janela do
+            platô abaixo da qual a perda é considerada parada (A79).
+        cldice_frangi_sem_limpeza: Melhor clDice de validação do Frangi entre
+            as configurações sem limpeza da grade da A66; a referência justa
+            para o S1, que também roda sem limpeza (A77, A79).
+        amplitude_maxima_seeds: Amplitude do clDice final entre as seeds acima
+            da qual o treino é declarado instável; a largura do intervalo de
+            confiança do Frangi na validação (A67, A79).
     """
 
     proporcao_treino: float = 0.70
@@ -356,6 +375,14 @@ class RegrasPreRegistradas:
     sobreposicao_validacao_epoca: float = 0.0
     sigma_peso_tile: float = 0.125
     peso_minimo_tile: float = 0.001
+    queda_minima_curva: float = 0.02
+    distancia_minima_pico_fim: int = 5
+    epocas_pico_tardio: int = 3
+    janela_treino_curto: int = 10
+    janela_plato: int = 5
+    queda_relativa_plato: float = 0.02
+    cldice_frangi_sem_limpeza: float = 0.7958201526188923
+    amplitude_maxima_seeds: float = 0.0364
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -753,6 +780,29 @@ class RegrasPreRegistradas:
             raise ValueError("O σ do peso do tile deve ser positivo.")
         if not 0 < self.peso_minimo_tile < 1:
             raise ValueError("O peso mínimo do tile deve estar em (0, 1).")
+        self._validar_leitura_curvas()
+
+    def _validar_leitura_curvas(self) -> None:
+        """Recusa regras de leitura das curvas incoerentes com as épocas."""
+        if not 0 < self.queda_minima_curva <= self.amplitude_maxima_seeds < 1:
+            raise ValueError(
+                "A queda mínima da curva deve ser positiva e não maior que a "
+                "amplitude máxima entre seeds, que fica abaixo de 1."
+            )
+        janelas = (
+            self.distancia_minima_pico_fim,
+            self.epocas_pico_tardio,
+            self.janela_treino_curto,
+            self.janela_plato,
+        )
+        if any(not 1 <= janela < self.n_epocas for janela in janelas):
+            raise ValueError(
+                "As janelas das curvas devem ter de 1 a menos que o número de épocas."
+            )
+        if not 0 < self.queda_relativa_plato < 1:
+            raise ValueError("A queda relativa do platô deve estar em (0, 1).")
+        if not 0 < self.cldice_frangi_sem_limpeza < 1:
+            raise ValueError("A referência do Frangi sem limpeza deve estar em (0, 1).")
 
 
 REGRAS = RegrasPreRegistradas()

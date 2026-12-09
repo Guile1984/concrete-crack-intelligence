@@ -680,3 +680,39 @@ def test_pesos_gaussianos_com_sigma_de_um_oitavo_e_piso_de_um_milesimo() -> None
 def test_previsao_invalida_e_recusada(mudancas: dict[str, object], trecho: str) -> None:
     with pytest.raises(ValueError, match=trecho):
         replace(REGRAS, **mudancas)
+
+
+def test_curvas_com_queda_minima_de_2_centesimos_e_amplitude_de_0_0364() -> None:
+    assert REGRAS.queda_minima_curva == 0.02
+    assert REGRAS.amplitude_maxima_seeds == 0.0364
+
+
+def test_janelas_das_curvas_de_5_3_10_e_5_epocas_com_plato_de_2_por_cento() -> None:
+    assert REGRAS.distancia_minima_pico_fim == 5
+    assert REGRAS.epocas_pico_tardio == 3
+    assert REGRAS.janela_treino_curto == 10
+    assert REGRAS.janela_plato == 5
+    assert REGRAS.queda_relativa_plato == 0.02
+
+
+def test_referencia_do_frangi_sem_limpeza() -> None:
+    assert REGRAS.cldice_frangi_sem_limpeza == 0.7958201526188923
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "trecho"),
+    [
+        ({"queda_minima_curva": 0.0}, "queda mínima"),
+        ({"queda_minima_curva": 0.05}, "queda mínima"),
+        ({"amplitude_maxima_seeds": 1.0}, "queda mínima"),
+        ({"janela_plato": 0}, "janelas"),
+        ({"janela_treino_curto": 30}, "janelas"),
+        ({"queda_relativa_plato": 0.0}, "platô"),
+        ({"cldice_frangi_sem_limpeza": 1.0}, "referência do Frangi"),
+    ],
+)
+def test_leitura_das_curvas_invalida_e_recusada(
+    mudancas: dict[str, object], trecho: str
+) -> None:
+    with pytest.raises(ValueError, match=trecho):
+        replace(REGRAS, **mudancas)
