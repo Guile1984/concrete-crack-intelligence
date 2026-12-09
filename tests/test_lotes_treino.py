@@ -4,14 +4,22 @@ import pytest
 
 from concrete_crack.config.regras import REGRAS
 from concrete_crack.domain.lotes_treino import lotes_da_epoca
+from concrete_crack.domain.sementes import gerador_por_coordenada
 
+LOTES = dict(REGRAS.propositos_semente)["lotes"]
 FISSURA = [f"f{i:02d}" for i in range(9)]
 VAZIOS = [f"v{i:02d}" for i in range(25)]
 
 
 def lotes(epoca: int = 0, tamanho_lote: int = 4, seed: int = 7):
     return lotes_da_epoca(
-        FISSURA, VAZIOS, REGRAS.razao_vazios_por_fissura, tamanho_lote, seed, epoca
+        FISSURA,
+        VAZIOS,
+        REGRAS.razao_vazios_por_fissura,
+        tamanho_lote,
+        seed,
+        epoca,
+        LOTES,
     )
 
 
@@ -48,7 +56,7 @@ def test_outra_epoca_sorteia_outros_vazios() -> None:
 
 def test_resultado_nao_depende_da_ordem_de_entrada() -> None:
     invertidos = lotes_da_epoca(
-        FISSURA[::-1], VAZIOS[::-1], REGRAS.razao_vazios_por_fissura, 4, 7, 0
+        FISSURA[::-1], VAZIOS[::-1], REGRAS.razao_vazios_por_fissura, 4, 7, 0, LOTES
     )
     assert invertidos == lotes()
 
@@ -57,7 +65,7 @@ def test_lotes_do_treino_real_com_lote_de_8() -> None:
     fissura = [f"f{i}" for i in range(4223)]
     vazios = [f"v{i}" for i in range(10955)]
     resultado = lotes_da_epoca(
-        fissura, vazios, REGRAS.razao_vazios_por_fissura, 8, 123, 0
+        fissura, vazios, REGRAS.razao_vazios_por_fissura, 8, 123, 0, LOTES
     )
     assert len(resultado) == 1056
     assert sum(len(lote) for lote in resultado) == 8446
@@ -80,10 +88,21 @@ def test_entradas_invalidas_sao_recusadas(
 ) -> None:
     with pytest.raises(ValueError, match=trecho):
         lotes_da_epoca(
-            com_fissura, vazios, REGRAS.razao_vazios_por_fissura, tamanho_lote, 7, 0
+            com_fissura,
+            vazios,
+            REGRAS.razao_vazios_por_fissura,
+            tamanho_lote,
+            7,
+            0,
+            LOTES,
         )
 
 
 def test_epoca_negativa_e_recusada() -> None:
     with pytest.raises(ValueError, match="época"):
         lotes(epoca=-1)
+
+
+def test_sorteio_usa_a_coordenada_seed_epoca_e_proposito() -> None:
+    ordem = gerador_por_coordenada(7, LOTES, 3).permutation(len(FISSURA))
+    assert lotes(epoca=3)[0][:2] == tuple(FISSURA[j] for j in ordem[:2])

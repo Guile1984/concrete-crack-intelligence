@@ -3,13 +3,14 @@
 Função pura, sem disco. A cada época entram todos os tiles com fissura e um
 sorteio sem repetição dos tiles vazios, na razão pré-registrada; cada lote leva
 a mesma proporção dos dois tipos, o que elimina o lote todo vazio. O sorteio
-usa a semente (seed do treino, época), e as listas de entrada são ordenadas
-antes, para que o resultado não dependa da ordem em que os tiles foram lidos.
+usa o gerador da coordenada (seed do treino, época, propósito) da A76, e as
+listas de entrada são ordenadas antes, para que o resultado não dependa da
+ordem em que os tiles foram lidos.
 """
 
 from collections.abc import Sequence
 
-import numpy as np
+from .sementes import gerador_por_coordenada
 
 
 def lotes_da_epoca(
@@ -19,6 +20,7 @@ def lotes_da_epoca(
     tamanho_lote: int,
     seed: int,
     epoca: int,
+    proposito: int,
 ) -> list[tuple[str, ...]]:
     """Monta os lotes de uma época do treino.
 
@@ -32,6 +34,8 @@ def lotes_da_epoca(
         tamanho_lote: Tiles por lote.
         seed: Semente do treino.
         epoca: Número da época, a partir de 0.
+        proposito: Código do propósito "lotes" (``REGRAS.propositos_semente``),
+            que fecha a tupla da semente.
 
     Returns:
         Os lotes, cada um com os tiles com fissura primeiro e os vazios
@@ -65,7 +69,7 @@ def lotes_da_epoca(
         raise ValueError(
             f"Faltam vazios: a razão pede {n_vazios}, e há {len(candidatos)}."
         )
-    gerador = np.random.default_rng((seed, epoca))
+    gerador = gerador_por_coordenada(seed, proposito, epoca)
     ordem_fissura = gerador.permutation(len(fissura))
     sorteados = gerador.choice(len(candidatos), n_vazios, replace=False)
     lotes = []
