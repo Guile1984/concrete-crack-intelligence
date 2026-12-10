@@ -1,4 +1,4 @@
-"""Testes da grade de tiles (A52), com posições conferidas à mão."""
+"""Testes da grade de tiles (A52, A78), com posições conferidas à mão."""
 
 import numpy as np
 import pytest
@@ -83,3 +83,43 @@ def test_fator_que_nao_divide_o_tamanho_e_recusado() -> None:
         tamanho_na_escala(4031, 3024, 2)
     with pytest.raises(ValueError, match=">= 1"):
         tamanho_na_escala(4032, 3024, 0)
+
+
+def test_passo_de_256_na_largura_de_4032_da_15_inicios() -> None:
+    # 256 x k <= 3520 vale até k = 13 (3328); o 15º encosta em 3520
+    posicoes = inicios(4032, 512, 256)
+    assert len(posicoes) == 15
+    assert posicoes[-2:] == (3328, 3520)
+
+
+def test_passo_de_256_na_altura_de_3024_da_11_inicios() -> None:
+    # 256 x k <= 2512 vale até k = 9 (2304); o 11º encosta em 2512
+    posicoes = inicios(3024, 512, 256)
+    assert len(posicoes) == 11
+    assert posicoes[-2:] == (2304, 2512)
+
+
+def test_grade_com_metade_de_sobreposicao_tem_165_tiles() -> None:
+    assert len(grade(4032, 3024, 512, 256)) == 165
+
+
+def test_passo_igual_ao_lado_e_o_padrao_da_a52() -> None:
+    assert inicios(4032, 512, 512) == inicios(4032, 512)
+    assert grade(3264, 2448, 512, 512) == grade(3264, 2448, 512)
+
+
+@pytest.mark.parametrize("passo", [0, 513])
+def test_passo_fora_de_1_ao_lado_e_recusado(passo: int) -> None:
+    with pytest.raises(ValueError, match="passo"):
+        inicios(4032, 512, passo)
+
+
+@pytest.mark.parametrize(("largura", "altura", "passo"), [(10, 7, 2), (13, 13, 3)])
+def test_grade_com_passo_cobre_todos_os_pixels(
+    largura: int, altura: int, passo: int
+) -> None:
+    coberto = np.zeros((altura, largura), dtype=bool)
+    for tile in grade(largura, altura, 4, passo):
+        assert tile.x + 4 <= largura and tile.y + 4 <= altura
+        coberto[tile.y : tile.y + 4, tile.x : tile.x + 4] = True
+    assert coberto.all()
