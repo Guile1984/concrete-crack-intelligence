@@ -4,7 +4,9 @@ A rede é criada sem pesos pré-treinados: os testes conferem a arquitetura da
 A68 (formatos, atalhos, normalização, saída em logits, número de parâmetros)
 e que um passo de otimização reduz a perda, não a qualidade da segmentação.
 O carregamento dos pesos é testado com um arquivo falso, o ``state_dict`` de
-uma ResNet-18 aleatória numa pasta temporária, sem baixar nada (A69).
+uma ResNet-18 aleatória numa pasta temporária, sem baixar nada (A69). As
+BatchNorms do encoder fixas (A75) são testadas junto com as duas armadilhas do
+PyTorch que elas evitam.
 O torch é importado dentro das funções, para que a job core, sem torch,
 consiga coletar este arquivo e apenas deixá-lo de fora pelo marcador.
 """
@@ -31,6 +33,7 @@ def rede():
         REGRAS.modo_subida_unet,
         REGRAS.media_normalizacao,
         REGRAS.desvio_normalizacao,
+        REGRAS.estatisticas_bn_encoder,
     )
     return modelo.eval()
 
@@ -143,6 +146,7 @@ def test_decoder_sem_um_bloco_por_reducao_e_recusado() -> None:
             REGRAS.modo_subida_unet,
             REGRAS.media_normalizacao,
             REGRAS.desvio_normalizacao,
+            REGRAS.estatisticas_bn_encoder,
         )
 
 
@@ -274,3 +278,88 @@ def test_arquivo_com_objeto_que_nao_e_tensor_e_recusado(rede, tmp_path: Path) ->
     caminho, sha, _ = pesos_falsos(tmp_path, com_objeto)
     with pytest.raises(pickle.UnpicklingError):
         carregar_pesos_encoder(copy.deepcopy(rede), caminho, sha)
+
+
+def nova_rede(estatisticas: str):
+    """Uma U-Net nova, com semente fixa e as estatísticas pedidas."""
+    import torch
+
+    from concrete_crack.infrastructure.unet import UNetResNet18
+
+    torch.manual_seed(0)
+    return UNetResNet18(
+        REGRAS.canais_decoder_unet,
+        REGRAS.modo_subida_unet,
+        REGRAS.media_normalizacao,
+        REGRAS.desvio_normalizacao,
+        estatisticas,
+    )
+
+
+def batchnorms(modulo) -> list:
+    import torch
+
+    return [m for m in modulo.modules() if isinstance(m, torch.nn.BatchNorm2d)]
+
+
+def test_armadilha_1_requires_grad_false_nao_congela_a_batchnorm() -> None:
+    """Lição 3.9, passo 4b: o lote (2, 4, 6, 8) leva a média acumulada de 0 a 0,5."""
+    import torch
+
+    bn = torch.nn.BatchNorm2d(1)
+    for parametro in bn.parameters():
+        parametro.requires_grad = False
+    bn.train()
+    bn(torch.tensor([2.0, 4.0, 6.0, 8.0]).view(4, 1, 1, 1))
+    assert bn.running_mean.item() == pytest.approx(0.5)
+
+
+def test_armadilha_2_train_do_modelo_desfaz_o_eval_de_um_submodulo() -> None:
+    import torch
+
+    modelo = torch.nn.Sequential(torch.nn.Conv2d(1, 1, 1), torch.nn.BatchNorm2d(1))
+    modelo[1].eval()
+    modelo.train()
+    assert modelo[1].training
+
+
+def test_batchnorms_do_encoder_ficam_em_avaliacao_depois_de_train() -> None:
+    modelo = nova_rede("imagenet").train()
+    assert len(modelo.batchnorms_encoder()) == 20
+    assert not any(bn.training for bn in modelo.batchnorms_encoder())
+    decoder = batchnorms(modelo.decoder)
+    assert len(decoder) == 10
+    assert all(bn.training for bn in decoder)
+
+
+def test_forward_em_treino_nao_muda_as_estatisticas_do_encoder() -> None:
+    import torch
+
+    modelo = nova_rede("imagenet").train()
+    antes_encoder = [bn.running_mean.clone() for bn in modelo.batchnorms_encoder()]
+    antes_decoder = [bn.running_mean.clone() for bn in batchnorms(modelo.decoder)]
+    with torch.no_grad():
+        modelo(entrada(64, n=2))
+    depois_encoder = [bn.running_mean for bn in modelo.batchnorms_encoder()]
+    depois_decoder = [bn.running_mean for bn in batchnorms(modelo.decoder)]
+    assert all(
+        torch.equal(a, d) for a, d in zip(antes_encoder, depois_encoder, strict=True)
+    )
+    assert not any(
+        torch.equal(a, d) for a, d in zip(antes_decoder, depois_decoder, strict=True)
+    )
+
+
+def test_eval_poe_todas_as_batchnorms_em_avaliacao() -> None:
+    modelo = nova_rede("imagenet").eval()
+    assert not any(bn.training for bn in batchnorms(modelo))
+
+
+def test_estatisticas_de_lote_deixam_o_encoder_em_treino() -> None:
+    modelo = nova_rede("lote").train()
+    assert all(bn.training for bn in modelo.batchnorms_encoder())
+
+
+def test_estatisticas_invalidas_sao_recusadas() -> None:
+    with pytest.raises(ValueError, match="imagenet ou lote"):
+        nova_rede("grupo")

@@ -103,6 +103,7 @@ def conferir_pesos_unet(raiz: Path) -> int:
         REGRAS.modo_subida_unet,
         REGRAS.media_normalizacao,
         REGRAS.desvio_normalizacao,
+        REGRAS.estatisticas_bn_encoder,
     )
     carregar_pesos_encoder(
         modelo, pasta_modelos(raiz) / registro.arquivo, registro.sha256
