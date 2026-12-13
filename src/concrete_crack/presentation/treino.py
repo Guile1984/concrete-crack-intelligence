@@ -1,9 +1,11 @@
 """Comando do treino da U-Net (Sprint 3b, peça 9, A79).
 
-Uso, a partir da raiz do projeto, tudo numa linha só::
+Uso, a partir da raiz do projeto, cada comando numa linha só::
 
     python -m concrete_crack.presentation.treino planejar <experiment_id>
         --seed 20261205 --hipotese "..." --variavel "..." --referencia "..."
+    python -m concrete_crack.presentation.treino rodar <experiment_id>
+        --drive /content/drive/MyDrive/concrete-crack --unidades 199.4
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -11,26 +13,88 @@ de ``REGRAS`` e o hash deles, a versão do CCSD da ficha de procedência, o
 hash do manifesto de arquivos e o do split, e a seed, que tem de ser uma das
 ``seeds_treino`` (A76). O arquivo é commitado antes de rodar (A79, item 1), e
 o comando recusa sobrescrever um registro que já existe.
+
+O ``rodar`` roda no Colab, no clone do commit do plano, e segue as decisões 1
+a 5 do passo 9l, com as conferências baratas antes das caras: pasta limpa e
+regras do código iguais às do plano; registro do commit "planejado" e, se
+houver, a cópia do Drive com o mesmo plano; determinismo ligado; GPU pelo
+nome exato e a mesma da sessão anterior; tiles regenerados e conferidos pelo
+manifesto de pixels (A52, item 7), com recibo para não regenerar na mesma
+máquina; contagens exatas; fotos de validação do split; rede montada; e só
+então o serviço de treino. O registro e os checkpoints ficam no Drive, em
+``<drive>/treinos/<experiment_id>/``. O torch só é importado dentro do
+``rodar``, para que o resto do módulo rode sem ele.
 """
 
 import argparse
 import dataclasses
 import json
+import os
+import platform
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 
-from ..config.caminhos import caminho_fontes, caminho_manifesto_arquivos, caminho_split
+import numpy as np
+
+from ..config.caminhos import (
+    caminho_fontes,
+    caminho_indice_tiles,
+    caminho_manifesto_arquivos,
+    caminho_manifesto_pesos_unet,
+    caminho_manifesto_pixels,
+    caminho_split,
+    pasta_dados_brutos,
+    pasta_modelos,
+    pasta_tiles,
+)
 from ..config.regras import REGRAS
-from ..domain.cabecalho_execucao import Plano, RegistroExecucao
-from ..domain.identidade_execucao import hash_das_regras
+from ..domain import registro_execucao as rx
+from ..domain.cabecalho_execucao import Ambiente, Plano, RegistroExecucao
+from ..domain.identidade_execucao import IdentidadeExecucao, hash_das_regras
+from ..domain.lotes_treino import lotes_da_epoca
 from ..domain.registro_execucao import Andamento
+from ..domain.tiles_treino import ids_do_treino, separar_por_fissura
 from ..infrastructure.arquivos import sha256_do_arquivo
+from ..infrastructure.commit_git import commit_atual
+from ..infrastructure.fotos_validacao import FotosValidacaoBrutas, FotoValidacao
+from ..infrastructure.imagens import versao_pillow
+from ..infrastructure.indice_tiles_json import carregar_indice_tiles
 from ..infrastructure.manifesto import carregar_fontes
+from ..infrastructure.manifesto_pixels_json import carregar_manifesto_pixels
+from ..infrastructure.pesos_torchvision import baixar_url
 from ..infrastructure.registro_divisao_json import carregar_registro_divisao
-from ..infrastructure.registro_execucao_json import gravar_registro
+from ..infrastructure.registro_execucao_json import gravar_registro, ler_registro
+from ..infrastructure.registro_pesos_url_json import carregar_registro_pesos_url
+from ..infrastructure.tiles_treino_png import classificar_tiles
+from ..services.treino import (
+    COMPLETO,
+    ConfiguracaoTreino,
+    PortasTreino,
+    ResultadoSessao,
+    treinar,
+)
+from .estrutura import parear_fonte
+from .tiles import ResultadoTiles, gerar_tiles
 
 FONTE_TREINO = "ccsd"
+FATOR_NATIVO = 1
+ARQUIVO_RECIBO = "conferencia.json"
+INTERVALO_PROGRESSO = 25
+
+# Contagens medidas antes de qualquer treino: tiles do treino (A53), com
+# fissura e vazios (A56), lotes por época (A72, A74) e fotos de validação
+# (split_v1). O rodar recusa começar se a sessão contar outra coisa.
+TILES_TREINO = 15_178
+COM_FISSURA = 4_223
+VAZIOS = 10_955
+LOTES_POR_EPOCA = 1_056
+FOTOS_VALIDACAO = 69
+
+# Nome exato que o CUDA informa → nome da GPU em ``precisao_por_gpu``.
+GPUS = {"NVIDIA L4": "L4", "Tesla T4": "T4"}
 
 
 def caminho_registro_execucao(raiz: Path, experiment_id: str) -> Path:
@@ -44,6 +108,19 @@ def caminho_registro_execucao(raiz: Path, experiment_id: str) -> Path:
         O caminho de ``experiments/<experiment_id>.json``.
     """
     return raiz / "experiments" / f"{experiment_id}.json"
+
+
+def pasta_do_treino(drive: Path, experiment_id: str) -> Path:
+    """Devolve a pasta de uma execução no Drive.
+
+    Args:
+        drive: A pasta do projeto no Drive montado.
+        experiment_id: Identificador da execução.
+
+    Returns:
+        O caminho de ``<drive>/treinos/<experiment_id>``.
+    """
+    return drive / "treinos" / experiment_id
 
 
 def regras_do_plano() -> dict:
@@ -120,6 +197,378 @@ def planejar(
     return registro
 
 
+def conferir_regras(plano: Plano) -> None:
+    """Exige que as regras do código sejam as da cópia no plano.
+
+    Raises:
+        ValueError: Se o hash de ``REGRAS`` for outro.
+    """
+    if hash_das_regras(dataclasses.asdict(REGRAS)) != plano.hash_regras:
+        raise ValueError(
+            "As regras do código não são as do plano: o commit clonado não é o "
+            "do plano, ou as regras mudaram depois dele."
+        )
+
+
+def registro_da_sessao(
+    raiz: Path, experiment_id: str, pasta_treino: Path
+) -> RegistroExecucao:
+    """Escolhe o registro desta sessão: a cópia do Drive ou o plano do commit.
+
+    Args:
+        raiz: Raiz do projeto (o clone do commit do plano).
+        experiment_id: Identificador da execução.
+        pasta_treino: A pasta da execução no Drive.
+
+    Returns:
+        A cópia do Drive, se existir; senão, o registro planejado do commit.
+
+    Raises:
+        FileNotFoundError: Se o commit não tiver o registro.
+        ValueError: Se o registro do commit não estiver "planejado", ou se a
+            cópia do Drive for de outro plano.
+    """
+    planejado = ler_registro(caminho_registro_execucao(raiz, experiment_id))
+    if planejado.andamento.status != rx.PLANEJADO:
+        raise ValueError(
+            f"O registro do commit está {planejado.andamento.status}; só um "
+            "registro planejado vai para o Colab."
+        )
+    no_drive = pasta_treino / f"{experiment_id}.json"
+    if not no_drive.exists():
+        return planejado
+    registro = ler_registro(no_drive)
+    if registro.plano != planejado.plano:
+        raise ValueError(
+            f"O registro do Drive em {no_drive} é de outro plano; a retomada "
+            "misturaria dois experimentos."
+        )
+    return registro
+
+
+def gpu_pelo_nome(nome: str) -> str:
+    """Traduz o nome que o CUDA informa para L4 ou T4, pelo nome exato.
+
+    Raises:
+        ValueError: Se a GPU não for uma das de ``precisao_por_gpu`` (R21).
+    """
+    if nome not in GPUS:
+        raise ValueError(
+            f"A GPU {nome!r} não é uma das pré-registradas "
+            f"({', '.join(GPUS)}); troque a GPU da sessão (R21)."
+        )
+    return GPUS[nome]
+
+
+def conferir_gpu_da_retomada(registro: RegistroExecucao, gpu: str) -> None:
+    """Exige, numa execução já começada, a mesma GPU da primeira sessão (R21).
+
+    Raises:
+        ValueError: Se a GPU for outra.
+    """
+    if registro.ambiente is not None and registro.ambiente.gpu != gpu:
+        raise ValueError(
+            f"A execução começou na {registro.ambiente.gpu}, e esta sessão tem "
+            f"a {gpu}: sem GPU mista (R21)."
+        )
+
+
+def recibo_dos_tiles(raiz: Path, commit: str) -> dict[str, str]:
+    """O conteúdo do recibo de tiles conferidos nesta máquina."""
+    return {
+        "commit": commit,
+        "sha256_manifesto_pixels": sha256_do_arquivo(caminho_manifesto_pixels(raiz)),
+        "versao_pillow": versao_pillow(),
+    }
+
+
+def _mostrar_progresso(feitas: int, total: int) -> None:
+    if feitas % INTERVALO_PROGRESSO == 0 or feitas == total:
+        print(f"  tiles: {feitas}/{total} fotos", file=sys.stderr)
+
+
+def conferir_tiles(
+    raiz: Path,
+    commit: str,
+    gerar: Callable[..., ResultadoTiles] = gerar_tiles,
+) -> bool:
+    """Regenera e confere os tiles, a menos que esta máquina já o tenha feito.
+
+    Args:
+        raiz: Raiz do projeto.
+        commit: O commit desta sessão.
+        gerar: A geração dos tiles; o padrão é o comando ``tiles``.
+
+    Returns:
+        True se os tiles foram regenerados agora; False se o recibo valia.
+
+    Raises:
+        ValueError: Se a geração não conferir os hashes (inclusive se ela
+            registrasse um manifesto novo em vez de conferir).
+    """
+    recibo = pasta_tiles(raiz, FONTE_TREINO) / ARQUIVO_RECIBO
+    esperado = recibo_dos_tiles(raiz, commit)
+    if recibo.exists() and json.loads(recibo.read_text(encoding="utf-8")) == esperado:
+        return False
+    recibo.unlink(missing_ok=True)
+    resultado = gerar(raiz, FONTE_TREINO, _mostrar_progresso)
+    if resultado.modo != "conferido":
+        raise ValueError(
+            f"Os tiles saíram no modo {resultado.modo!r}; o treino exige o modo "
+            "conferido, contra o manifesto de pixels do commit (A52, item 7)."
+        )
+    recibo.parent.mkdir(parents=True, exist_ok=True)
+    recibo.write_text(json.dumps(esperado, indent=2) + "\n", encoding="utf-8")
+    return True
+
+
+def tiles_do_treino(raiz: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Os tiles nativos do treino, separados em com fissura e vazios (A72)."""
+    ids = ids_do_treino(carregar_indice_tiles(caminho_indice_tiles(raiz)))
+    tem_fissura = classificar_tiles(pasta_tiles(raiz, FONTE_TREINO), ids)
+    return separar_por_fissura(ids, tem_fissura)
+
+
+def configuracao_do_treino(
+    com_fissura: Sequence[str], vazios: Sequence[str], seed: int, gpu: str
+) -> ConfiguracaoTreino:
+    """Os parâmetros do serviço de treino, todos de ``REGRAS``.
+
+    Os lotes por época são contados montando os lotes da época 1 pela própria
+    função da A72, e não por uma fórmula à parte.
+    """
+    propositos = dict(REGRAS.propositos_semente)
+    lotes = lotes_da_epoca(
+        com_fissura,
+        vazios,
+        REGRAS.razao_vazios_por_fissura,
+        REGRAS.tamanho_lote,
+        seed,
+        1,
+        propositos["lotes"],
+    )
+    return ConfiguracaoTreino(
+        n_epocas=REGRAS.n_epocas,
+        tamanho_lote=REGRAS.tamanho_lote,
+        razao_vazios=REGRAS.razao_vazios_por_fissura,
+        proposito_lotes=propositos["lotes"],
+        proposito_aumento=propositos["aumento"],
+        orientacoes=REGRAS.orientacoes_aumento,
+        faixa_brilho=REGRAS.faixa_brilho,
+        faixa_contraste=REGRAS.faixa_contraste,
+        limiares=REGRAS.limiares_frangi,
+        n_candidatos=REGRAS.n_candidatos_checkpoint,
+        passos_por_epoca=len(lotes),
+        gpu=gpu,
+    )
+
+
+def conferir_contagens(
+    n_com_fissura: int, n_vazios: int, passos_por_epoca: int, n_validacao: int
+) -> None:
+    """Exige as contagens medidas antes do treino (A53, A56, A72, split).
+
+    Raises:
+        ValueError: Com cada contagem que difere, obtida e esperada.
+    """
+    obtidas = {
+        "tiles do treino": (n_com_fissura + n_vazios, TILES_TREINO),
+        "com fissura": (n_com_fissura, COM_FISSURA),
+        "vazios": (n_vazios, VAZIOS),
+        "lotes por época": (passos_por_epoca, LOTES_POR_EPOCA),
+        "fotos de validação": (n_validacao, FOTOS_VALIDACAO),
+    }
+    diferentes = [
+        f"{nome}: {obtida} em vez de {esperada}"
+        for nome, (obtida, esperada) in obtidas.items()
+        if obtida != esperada
+    ]
+    if diferentes:
+        raise ValueError("Contagens diferentes das medidas: " + "; ".join(diferentes))
+
+
+def fotos_da_validacao(raiz: Path) -> list[FotoValidacao]:
+    """As fotos de validação, na ordem do split, com os hashes da escala 1.
+
+    Raises:
+        KeyError: Se uma foto não tiver máscara pareada ou hashes no manifesto.
+        ValueError: Se uma foto não tiver a escala nativa no manifesto.
+    """
+    divisao = carregar_registro_divisao(caminho_split(raiz)).divisao
+    mascara_de = {
+        foto: mascara for mascara, foto in parear_fonte(raiz, FONTE_TREINO).pares
+    }
+    manifesto = carregar_manifesto_pixels(caminho_manifesto_pixels(raiz))
+    pasta = pasta_dados_brutos(raiz, FONTE_TREINO)
+    itens = []
+    for foto in divisao.validacao:
+        nativas = [
+            e for e in manifesto.da_foto(foto).escalas if e.fator == FATOR_NATIVO
+        ]
+        if len(nativas) != 1:
+            raise ValueError(f"A foto {foto} não tem a escala nativa no manifesto.")
+        itens.append(
+            FotoValidacao(
+                foto=pasta / foto,
+                mascara=pasta / mascara_de[foto],
+                sha256_foto=nativas[0].foto,
+                sha256_mascara=nativas[0].mascara,
+            )
+        )
+    return itens
+
+
+def pesos_do_encoder(
+    raiz: Path, baixar: Callable[[str, Path], Path] = baixar_url
+) -> tuple[Path, str]:
+    """O arquivo dos pesos ImageNet e o hash dele, baixando se faltar (A69).
+
+    O hash não é conferido aqui: ``carregar_pesos_encoder`` o confere antes
+    de ler o arquivo.
+    """
+    registro = carregar_registro_pesos_url(caminho_manifesto_pesos_unet(raiz))
+    caminho = pasta_modelos(raiz) / registro.arquivo
+    if not caminho.exists():
+        baixar(registro.url, caminho)
+    return caminho, registro.sha256
+
+
+def _agora() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def rodar(
+    raiz: Path, experiment_id: str, drive: Path, unidades: float
+) -> ResultadoSessao:
+    """Roda uma sessão de treino no Colab, conferindo tudo antes da GPU.
+
+    Args:
+        raiz: Raiz do clone do commit do plano.
+        experiment_id: Identificador da execução.
+        drive: A pasta do projeto no Drive montado; precisa existir.
+        unidades: Saldo de unidades de computação antes desta sessão.
+
+    Returns:
+        Como a sessão terminou.
+
+    Raises:
+        RuntimeError: Se a pasta estiver suja ou não houver GPU.
+        FileNotFoundError: Se o Drive não estiver montado ou faltar arquivo.
+        ValueError: Se qualquer conferência falhar.
+    """
+    from ..infrastructure.sessao_torch import (
+        ligar_determinismo,
+        montar_adaptadores,
+        nome_da_gpu,
+        versoes_torch,
+    )
+    from ..infrastructure.treino_torch import LeitorTilesPng
+
+    commit = commit_atual(raiz)
+    if not drive.is_dir():
+        raise FileNotFoundError(
+            f"A pasta {drive} não existe: o Drive está montado? Sem ele, os "
+            "checkpoints ficariam no disco da máquina e sumiriam na queda."
+        )
+    pasta = pasta_do_treino(drive, experiment_id)
+    registro = registro_da_sessao(raiz, experiment_id, pasta)
+    plano = registro.plano
+    conferir_regras(plano)
+    runtime = os.environ.get("COLAB_RELEASE_TAG", "")
+    if not runtime:
+        raise ValueError("A variável COLAB_RELEASE_TAG não existe: isto é o Colab?")
+    ligar_determinismo(REGRAS.modo_deterministico, REGRAS.permitir_tf32)
+    gpu = gpu_pelo_nome(nome_da_gpu())
+    conferir_gpu_da_retomada(registro, gpu)
+    precisao = dict(REGRAS.precisao_por_gpu)[gpu]
+    inicio = _agora()
+    conferir_tiles(raiz, commit)
+    com_fissura, vazios = tiles_do_treino(raiz)
+    config = configuracao_do_treino(com_fissura, vazios, plano.seed, gpu)
+    itens = fotos_da_validacao(raiz)
+    conferir_contagens(
+        len(com_fissura), len(vazios), config.passos_por_epoca, len(itens)
+    )
+    caminho_pesos, sha256_pesos = pesos_do_encoder(raiz)
+    pasta.mkdir(parents=True, exist_ok=True)
+    adaptadores = montar_adaptadores(
+        REGRAS,
+        plano.seed,
+        config.passos_por_epoca,
+        precisao,
+        "cuda",
+        caminho_pesos,
+        sha256_pesos,
+        IdentidadeExecucao(commit, plano.hash_regras),
+        pasta / "checkpoints",
+        pasta / f"{experiment_id}.json",
+    )
+    ambiente = Ambiente(
+        commit=commit,
+        alteracoes_nao_commitadas=False,
+        precisao=precisao,
+        modo_deterministico=REGRAS.modo_deterministico,
+        gpu=gpu,
+        unidades_antes=unidades,
+        versoes={
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "pillow": versao_pillow(),
+            **versoes_torch(),
+        },
+        runtime_colab=runtime,
+        inicio=inicio,
+    )
+    portas = PortasTreino(
+        executor=adaptadores.executor,
+        leitor=LeitorTilesPng(pasta_tiles(raiz, FONTE_TREINO)),
+        segmentador=adaptadores.segmentador,
+        fotos=FotosValidacaoBrutas(itens, REGRAS.limiar_binarizacao),
+        armazem=adaptadores.armazem,
+        gravador=adaptadores.gravador,
+        relogio=time.perf_counter,
+        agora=_agora,
+    )
+    return treinar(registro, ambiente, config, com_fissura, vazios, portas)
+
+
+def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
+    registro = planejar(
+        raiz,
+        args.experiment_id,
+        args.seed,
+        args.hipotese,
+        args.variavel,
+        args.referencia,
+    )
+    plano = registro.plano
+    destino = caminho_registro_execucao(raiz, plano.experiment_id)
+    print(f"Registro planejado gravado em {destino}")
+    print(f"Seed: {plano.seed}; hash das regras: {plano.hash_regras[:12]}")
+    print("Faça o commit e o push antes de rodar no Colab (A79, item 1).")
+
+
+def _executar_rodar(raiz: Path, args: argparse.Namespace) -> ResultadoSessao:
+    resultado = rodar(raiz, args.experiment_id, args.drive.resolve(), args.unidades)
+    andamento = resultado.registro.andamento
+    print(f"Situação: {resultado.situacao}; status do registro: {andamento.status}")
+    print(
+        f"Épocas nesta sessão: {resultado.epocas_nesta_sessao}; "
+        f"no registro: {len(andamento.epocas)} de {REGRAS.n_epocas}"
+    )
+    if andamento.epocas:
+        ultima = andamento.epocas[-1]
+        print(
+            f"Época {ultima.epoca}: Dice de validação {ultima.dice_validacao:.4f} "
+            f"no limiar {ultima.limiar}"
+        )
+    if resultado.situacao == COMPLETO:
+        print("Próximo passo: a escolha final por clDice, no computador local (A77).")
+    else:
+        print(f"Motivo: {resultado.registro.motivo}")
+    return resultado
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Executa um subcomando do treino.
 
@@ -127,7 +576,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Argumentos da linha de comando; None usa ``sys.argv``.
 
     Returns:
-        0 em sucesso; 2 em erro.
+        0 em sucesso; 2 em erro; 1 se o treino terminar como "falhou".
     """
     parser = argparse.ArgumentParser(
         prog="python -m concrete_crack.presentation.treino",
@@ -145,26 +594,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     planejar_p.add_argument("--hipotese", required=True)
     planejar_p.add_argument("--variavel", required=True)
     planejar_p.add_argument("--referencia", required=True)
+    rodar_p = subcomandos.add_parser("rodar", help="roda uma sessão no Colab")
+    rodar_p.add_argument("experiment_id")
+    rodar_p.add_argument("--drive", type=Path, required=True)
+    rodar_p.add_argument("--unidades", type=float, required=True)
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
-        registro = planejar(
-            raiz,
-            args.experiment_id,
-            args.seed,
-            args.hipotese,
-            args.variavel,
-            args.referencia,
-        )
-    except (ValueError, OSError, KeyError) as erro:
+        if args.subcomando == "planejar":
+            _executar_planejar(raiz, args)
+            return 0
+        resultado = _executar_rodar(raiz, args)
+    except (ValueError, OSError, KeyError, RuntimeError) as erro:
         print(f"Erro: {erro}", file=sys.stderr)
         return 2
-    plano = registro.plano
-    destino = caminho_registro_execucao(raiz, plano.experiment_id)
-    print(f"Registro planejado gravado em {destino}")
-    print(f"Seed: {plano.seed}; hash das regras: {plano.hash_regras[:12]}")
-    print("Faça o commit e o push antes de rodar no Colab (A79, item 1).")
-    return 0
+    return 0 if resultado.situacao == COMPLETO else 1
 
 
 if __name__ == "__main__":
