@@ -91,8 +91,8 @@ def andamento(status: str, n_linhas: int = 0) -> rx.Andamento:
     return rx.Andamento(status, tuple(linha(e) for e in range(1, n_linhas + 1)), ())
 
 
-def test_regras_tem_113_campos_e_o_plano_aceita_a_copia() -> None:
-    assert len(regras_como_no_json()) == 113
+def test_regras_tem_126_campos_e_o_plano_aceita_a_copia() -> None:
+    assert len(regras_como_no_json()) == 126
     assert plano().seed == REGRAS.seeds_treino[0]
 
 

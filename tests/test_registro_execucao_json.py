@@ -44,7 +44,7 @@ def test_json_tem_as_duas_duracoes_e_o_status(tmp_path: Path) -> None:
     conteudo = json.loads((tmp_path / NOME).read_text(encoding="utf-8"))
     assert conteudo["status"] == "concluído"
     assert conteudo["duracoes"] == {"epocas_s": N * 430.0, "parede_s": 14400.0}
-    assert len(conteudo["plano"]["regras"]) == 113
+    assert len(conteudo["plano"]["regras"]) == 126
 
 
 def test_nome_diferente_do_experiment_id_e_recusado(tmp_path: Path) -> None:

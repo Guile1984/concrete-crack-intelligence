@@ -1,5 +1,6 @@
 """Regras pré-registradas do projeto, decididas antes de ver qualquer resultado."""
 
+import math
 from dataclasses import dataclass
 
 
@@ -7,8 +8,9 @@ from dataclasses import dataclass
 class RegrasPreRegistradas:
     """Constantes decididas no Discovery e na arquitetura, antes dos resultados.
 
-    Alterar qualquer valor exige editar ``tests/test_regras_pre_registradas.py``
-    e registrar a decisão datada no NOTES.md.
+    Alterar qualquer valor exige editar o teste de trava dele
+    (``tests/test_regras_pre_registradas.py`` ou, da A80 em diante,
+    ``tests/test_regras_sonda.py``) e registrar a decisão datada no NOTES.md.
 
     Attributes:
         proporcao_treino: Fração das imagens-mãe no conjunto de treino.
@@ -234,6 +236,29 @@ class RegrasPreRegistradas:
         amplitude_maxima_seeds: Amplitude do clDice final entre as seeds acima
             da qual o treino é declarado instável; a largura do intervalo de
             confiança do Frangi na validação (A67, A79).
+        passos_aquecimento_sonda: Passos iniciais de cada corrida da sonda,
+            fora da medição do tempo (A80).
+        passos_sonda: Passos medidos em cada corrida da sonda (A80, A76).
+        passo_retomada_sonda: Passo em que a corrida da retomada é
+            interrompida e continuada com objetos novos (A80).
+        ganho_minimo_precisao: Razão mínima entre o tempo por passo em
+            float32 e o da precisão mista para a precisão mista ficar (A80).
+        fracao_maxima_memoria: Fração máxima da memória da GPU no pico para
+            o lote ficar (A80, A74).
+        fracao_maxima_leitura: Fração do tempo do passo gasta lendo os tiles
+            a partir da qual entra a leitura antecipada em paralelo (A80).
+        diferenca_empate_gpu: Diferença relativa de custo previsto abaixo da
+            qual as GPUs empatam e vence a preferida (A80).
+        gpu_preferida: A GPU que vence o empate de custo (DISCOVERY, A80).
+        preco_100_unidades_usd: Preço avulso de 100 unidades de computação
+            do Colab, que converte o teto em dólares em unidades (A80).
+        teto_unidades: O teto de custo em unidades de computação, para todo
+            o uso de GPU do projeto, de qualquer origem (A80).
+        fracao_margem_orcamento: Fração do teto que a previsão do plano pode
+            ocupar; o resto cobre quedas, retomadas e inferência (A80).
+        treinos_previstos: Treinos de 30 épocas previstos no plano: S1, até
+            3 experimentos adicionais e a configuração final (A80).
+        epocas_sonda: Épocas reais da parte 2 da sonda, na GPU escolhida (A80).
     """
 
     proporcao_treino: float = 0.70
@@ -383,6 +408,19 @@ class RegrasPreRegistradas:
     queda_relativa_plato: float = 0.02
     cldice_frangi_sem_limpeza: float = 0.7958201526188923
     amplitude_maxima_seeds: float = 0.0364
+    passos_aquecimento_sonda: int = 5
+    passos_sonda: int = 50
+    passo_retomada_sonda: int = 25
+    ganho_minimo_precisao: float = 1.10
+    fracao_maxima_memoria: float = 0.90
+    fracao_maxima_leitura: float = 0.20
+    diferenca_empate_gpu: float = 0.10
+    gpu_preferida: str = "L4"
+    preco_100_unidades_usd: float = 9.99
+    teto_unidades: float = 200.0
+    fracao_margem_orcamento: float = 0.80
+    treinos_previstos: int = 10
+    epocas_sonda: int = 2
 
     def __post_init__(self) -> None:
         """Recusa um split que não soma 1 e regras incoerentes entre si."""
@@ -803,6 +841,49 @@ class RegrasPreRegistradas:
             raise ValueError("A queda relativa do platô deve estar em (0, 1).")
         if not 0 < self.cldice_frangi_sem_limpeza < 1:
             raise ValueError("A referência do Frangi sem limpeza deve estar em (0, 1).")
+        self._validar_sonda()
+
+    def _validar_sonda(self) -> None:
+        """Recusa regras da sonda e do orçamento incoerentes entre si."""
+        total = self.passos_aquecimento_sonda + self.passos_sonda
+        if self.passos_aquecimento_sonda < 1 or self.passos_sonda < 2:
+            raise ValueError(
+                "A sonda precisa de pelo menos 1 passo de aquecimento e 2 medidos."
+            )
+        if not 0 < self.passo_retomada_sonda < total:
+            raise ValueError(
+                "O passo da retomada da sonda deve ficar dentro da corrida."
+            )
+        if self.ganho_minimo_precisao <= 1:
+            raise ValueError("O ganho mínimo da precisão mista deve passar de 1.")
+        if not 0 < self.fracao_maxima_memoria <= 1:
+            raise ValueError("A fração máxima da memória deve estar em (0, 1].")
+        if not 0 < self.fracao_maxima_leitura < 1:
+            raise ValueError("A fração máxima da leitura deve estar em (0, 1).")
+        if not 0 <= self.diferenca_empate_gpu < 1:
+            raise ValueError("A diferença de empate das GPUs deve estar em [0, 1).")
+        if self.gpu_preferida not in dict(self.precisao_por_gpu):
+            raise ValueError("A GPU preferida deve ser uma das de precisao_por_gpu.")
+        if self.preco_100_unidades_usd <= 0:
+            raise ValueError("O preço das unidades deve ser positivo.")
+        unidades = math.floor(self.teto_custo_usd / self.preco_100_unidades_usd * 100)
+        if self.teto_unidades != unidades:
+            raise ValueError(
+                f"O teto em unidades deve ser {unidades}, a conversão do teto em "
+                "dólares pelo preço avulso, arredondada para baixo."
+            )
+        if not 0 < self.fracao_margem_orcamento <= 1:
+            raise ValueError("A margem do orçamento deve estar em (0, 1].")
+        minimo = 2 * self.n_seeds_por_configuracao + self.max_experimentos_adicionais
+        if self.treinos_previstos < minimo:
+            raise ValueError(
+                f"Os treinos previstos devem ser pelo menos {minimo}: S1 e "
+                "configuração final com todas as seeds, mais os experimentos."
+            )
+        if not 1 <= self.epocas_sonda < self.n_epocas:
+            raise ValueError(
+                "As épocas da sonda devem ter de 1 a menos que o número de épocas."
+            )
 
 
 REGRAS = RegrasPreRegistradas()
