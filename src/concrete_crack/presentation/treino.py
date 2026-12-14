@@ -6,6 +6,9 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
         --seed 20261205 --hipotese "..." --variavel "..." --referencia "..."
     python -m concrete_crack.presentation.treino rodar <experiment_id>
         --drive /content/drive/MyDrive/concrete-crack --unidades 199.4
+        [--ate-epoca 2]
+    python -m concrete_crack.presentation.treino abandonar <experiment_id>
+        --motivo "..." [--de <cópia do registro no Drive>]
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -23,7 +26,13 @@ manifesto de pixels (A52, item 7), com recibo para não regenerar na mesma
 máquina; contagens exatas; fotos de validação do split; rede montada; e só
 então o serviço de treino. O registro e os checkpoints ficam no Drive, em
 ``<drive>/treinos/<experiment_id>/``. O torch só é importado dentro do
-``rodar``, para que o resto do módulo rode sem ele.
+``rodar``, para que o resto do módulo rode sem ele. Com ``--ate-epoca N``, a
+sessão para depois do ``last`` da época N, como "pausado" (passo 10c).
+
+O ``abandonar`` roda no computador local e encerra um registro planejado como
+"abandonado", com motivo: direto do plano do commit ou, com ``--de``, a partir
+da cópia do Drive, que tem de ter o mesmo plano. A versão final substitui a
+planejada em ``experiments/`` e é commitada (A79, item 1).
 """
 
 import argparse
@@ -71,6 +80,8 @@ from ..infrastructure.registro_pesos_url_json import carregar_registro_pesos_url
 from ..infrastructure.tiles_treino_png import classificar_tiles
 from ..services.treino import (
     COMPLETO,
+    FALHOU,
+    PAUSADO,
     ConfiguracaoTreino,
     PortasTreino,
     ResultadoSessao,
@@ -237,13 +248,62 @@ def registro_da_sessao(
     no_drive = pasta_treino / f"{experiment_id}.json"
     if not no_drive.exists():
         return planejado
-    registro = ler_registro(no_drive)
+    return copia_do_mesmo_plano(no_drive, planejado)
+
+
+def copia_do_mesmo_plano(
+    caminho: Path, planejado: RegistroExecucao
+) -> RegistroExecucao:
+    """Lê uma cópia do registro e exige o plano do registro planejado.
+
+    Raises:
+        ValueError: Se a cópia for de outro plano.
+    """
+    registro = ler_registro(caminho)
     if registro.plano != planejado.plano:
         raise ValueError(
-            f"O registro do Drive em {no_drive} é de outro plano; a retomada "
-            "misturaria dois experimentos."
+            f"O registro em {caminho} é de outro plano; usá-lo misturaria dois "
+            "experimentos."
         )
     return registro
+
+
+def abandonar(
+    raiz: Path, experiment_id: str, motivo: str, copia: Path | None = None
+) -> RegistroExecucao:
+    """Encerra um registro planejado como "abandonado" e grava a versão final.
+
+    Args:
+        raiz: Raiz do projeto.
+        experiment_id: Identificador da execução.
+        motivo: Por que a execução foi abandonada.
+        copia: A cópia do registro no Drive, se a execução chegou a rodar.
+
+    Returns:
+        O registro abandonado, gravado em ``experiments/<experiment_id>.json``.
+
+    Raises:
+        FileNotFoundError: Se faltar o registro do commit ou a cópia.
+        ValueError: Se o registro do commit não estiver "planejado", se a
+            cópia for de outro plano ou estiver num status final, ou se o
+            motivo estiver vazio.
+    """
+    destino = caminho_registro_execucao(raiz, experiment_id)
+    planejado = ler_registro(destino)
+    if planejado.andamento.status != rx.PLANEJADO:
+        raise ValueError(
+            f"O registro do commit está {planejado.andamento.status}; um registro "
+            "encerrado não se reabre."
+        )
+    registro = planejado if copia is None else copia_do_mesmo_plano(copia, planejado)
+    n_epocas = int(registro.plano.regras["n_epocas"])
+    abandonado = dataclasses.replace(
+        registro,
+        andamento=rx.mudar_status(registro.andamento, rx.ABANDONADO, n_epocas),
+        motivo=motivo,
+    )
+    gravar_registro(abandonado, destino)
+    return abandonado
 
 
 def gpu_pelo_nome(nome: str) -> str:
@@ -438,7 +498,11 @@ def _agora() -> str:
 
 
 def rodar(
-    raiz: Path, experiment_id: str, drive: Path, unidades: float
+    raiz: Path,
+    experiment_id: str,
+    drive: Path,
+    unidades: float,
+    ate_epoca: int | None = None,
 ) -> ResultadoSessao:
     """Roda uma sessão de treino no Colab, conferindo tudo antes da GPU.
 
@@ -447,6 +511,7 @@ def rodar(
         experiment_id: Identificador da execução.
         drive: A pasta do projeto no Drive montado; precisa existir.
         unidades: Saldo de unidades de computação antes desta sessão.
+        ate_epoca: A última época desta sessão; None vai até o fim.
 
     Returns:
         Como a sessão terminou.
@@ -529,7 +594,7 @@ def rodar(
         relogio=time.perf_counter,
         agora=_agora,
     )
-    return treinar(registro, ambiente, config, com_fissura, vazios, portas)
+    return treinar(registro, ambiente, config, com_fissura, vazios, portas, ate_epoca)
 
 
 def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
@@ -549,7 +614,13 @@ def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
 
 
 def _executar_rodar(raiz: Path, args: argparse.Namespace) -> ResultadoSessao:
-    resultado = rodar(raiz, args.experiment_id, args.drive.resolve(), args.unidades)
+    resultado = rodar(
+        raiz,
+        args.experiment_id,
+        args.drive.resolve(),
+        args.unidades,
+        args.ate_epoca,
+    )
     andamento = resultado.registro.andamento
     print(f"Situação: {resultado.situacao}; status do registro: {andamento.status}")
     print(
@@ -564,9 +635,20 @@ def _executar_rodar(raiz: Path, args: argparse.Namespace) -> ResultadoSessao:
         )
     if resultado.situacao == COMPLETO:
         print("Próximo passo: a escolha final por clDice, no computador local (A77).")
+    elif resultado.situacao == PAUSADO:
+        print("Pausado no limite: para continuar, rode de novo com um limite maior.")
     else:
         print(f"Motivo: {resultado.registro.motivo}")
     return resultado
+
+
+def _executar_abandonar(raiz: Path, args: argparse.Namespace) -> None:
+    copia = None if args.de is None else args.de.resolve()
+    registro = abandonar(raiz, args.experiment_id, args.motivo, copia)
+    destino = caminho_registro_execucao(raiz, registro.plano.experiment_id)
+    print(f"Registro abandonado gravado em {destino}")
+    print(f"Épocas no registro: {len(registro.andamento.epocas)}")
+    print("Faça o commit e o push da versão final (A79, item 1).")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -576,7 +658,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Argumentos da linha de comando; None usa ``sys.argv``.
 
     Returns:
-        0 em sucesso; 2 em erro; 1 se o treino terminar como "falhou".
+        0 em sucesso (inclusive "pausado"); 2 em erro; 1 se o treino
+        terminar como "falhou".
     """
     parser = argparse.ArgumentParser(
         prog="python -m concrete_crack.presentation.treino",
@@ -598,17 +681,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     rodar_p.add_argument("experiment_id")
     rodar_p.add_argument("--drive", type=Path, required=True)
     rodar_p.add_argument("--unidades", type=float, required=True)
+    rodar_p.add_argument("--ate-epoca", type=int, default=None)
+    abandonar_p = subcomandos.add_parser(
+        "abandonar", help="encerra um registro como abandonado, com motivo"
+    )
+    abandonar_p.add_argument("experiment_id")
+    abandonar_p.add_argument("--motivo", required=True)
+    abandonar_p.add_argument("--de", type=Path, default=None)
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
         if args.subcomando == "planejar":
             _executar_planejar(raiz, args)
             return 0
+        if args.subcomando == "abandonar":
+            _executar_abandonar(raiz, args)
+            return 0
         resultado = _executar_rodar(raiz, args)
     except (ValueError, OSError, KeyError, RuntimeError) as erro:
         print(f"Erro: {erro}", file=sys.stderr)
         return 2
-    return 0 if resultado.situacao == COMPLETO else 1
+    return 1 if resultado.situacao == FALHOU else 0
 
 
 if __name__ == "__main__":

@@ -9,7 +9,10 @@ validação (A77, item 3), candidatos, linha do registro e, por último, o
 ``last``. Uma época com pesos não finitos ou sem nenhum passo finito leva o
 registro a "falhou", sem a linha e sem ``last``. Ao fim da última época, o
 registro fica "em execução" com todas as linhas: o "concluído" vem da escolha
-final, no computador local (A77, item 4).
+final, no computador local (A77, item 4). Com ``ate_epoca``, a sessão para
+depois do ``last`` daquela época, como "pausado", e o registro continua "em
+execução"; repetir o mesmo limite depois de uma queda leva ao mesmo ponto
+(passo 10c, decisão 1).
 """
 
 import dataclasses
@@ -34,6 +37,7 @@ from ..ports.treino import (
 )
 
 COMPLETO = "completo"
+PAUSADO = "pausado"
 FALHOU = "falhou"
 
 
@@ -139,8 +143,8 @@ class ResultadoSessao:
     """Como a sessão terminou.
 
     Attributes:
-        situacao: "completo" (todas as épocas; falta a escolha final) ou
-            "falhou".
+        situacao: "completo" (todas as épocas; falta a escolha final),
+            "pausado" (parou no limite da sessão, retomável) ou "falhou".
         registro: O registro como ficou gravado.
         epocas_nesta_sessao: Quantas épocas esta sessão treinou.
     """
@@ -202,8 +206,9 @@ def treinar(
     com_fissura: Sequence[str],
     vazios: Sequence[str],
     portas: PortasTreino,
+    ate_epoca: int | None = None,
 ) -> ResultadoSessao:
-    """Roda uma sessão de treino até o fim ou até uma falha prevista.
+    """Roda uma sessão de treino até o fim, até o limite ou até uma falha prevista.
 
     Args:
         registro: O registro lido ("planejado" ou "em execução").
@@ -213,22 +218,34 @@ def treinar(
         com_fissura: Os tiles do treino com fissura.
         vazios: Os tiles do treino vazios.
         portas: Os ports e os relógios.
+        ate_epoca: A última época desta sessão; None vai até o fim.
 
     Returns:
         Como a sessão terminou e o registro gravado.
 
     Raises:
         ValueError: Se a configuração não for a das regras do plano, o
-            registro estiver num status final, ou uma época não tiver o
-            número de lotes da programação.
+            registro estiver num status final, o limite estiver fora das
+            épocas ou já tiver sido alcançado pelo ``last``, ou uma época não
+            tiver o número de lotes da programação.
     """
     conferir_configuracao(config, registro.plano)
+    ultima = config.n_epocas if ate_epoca is None else ate_epoca
+    if not 1 <= ultima <= config.n_epocas:
+        raise ValueError(
+            f"O limite de época deve estar entre 1 e {config.n_epocas}, não {ultima}."
+        )
     registro, primeira, passo_global, candidatos = _iniciar(
         registro, ambiente, config, portas
     )
+    if primeira > ultima:
+        raise ValueError(
+            f"O last já está na época {primeira - 1}; o limite {ultima} não "
+            "tem o que treinar. Use um limite maior, ou nenhum."
+        )
     portas.gravador.gravar(registro)
     treinadas = 0
-    for epoca in range(primeira, config.n_epocas + 1):
+    for epoca in range(primeira, ultima + 1):
         lotes = lotes_da_epoca(
             com_fissura,
             vazios,
@@ -304,4 +321,5 @@ def treinar(
         portas.gravador.gravar(registro)
         portas.armazem.gravar_last(Retomada(epoca, passo_global, candidatos))
         treinadas += 1
-    return ResultadoSessao(COMPLETO, registro, treinadas)
+    situacao = COMPLETO if ultima == config.n_epocas else PAUSADO
+    return ResultadoSessao(situacao, registro, treinadas)
