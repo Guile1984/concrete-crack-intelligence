@@ -8,7 +8,9 @@ Três partes, chamadas pelo comando ``treino rodar`` nesta ordem:
 3. ``montar_adaptadores``: a rede nasce na CPU com a semente (seed, 3),
    recebe os pesos ImageNet conferidos pelo hash, vai para o dispositivo, e
    só então nascem o AdamW, o GradScaler (só em float16), o passo, o
-   segmentador da validação e o armazém dos checkpoints.
+   segmentador da validação e o armazém dos checkpoints. As duas primeiras
+   partes, ``montar_passo`` e ``montar_segmentador``, também servem à sonda
+   (commit 10.3b), que monta redes sem armazém nem registro.
 """
 
 import os
@@ -59,6 +61,17 @@ def nome_da_gpu() -> str:
     return torch.cuda.get_device_name(0)
 
 
+def memoria_da_gpu() -> int:
+    """A memória total da GPU 0, em bytes.
+
+    Raises:
+        RuntimeError: Se não houver GPU com CUDA.
+    """
+    if not torch.cuda.is_available():
+        raise RuntimeError("Não há GPU com CUDA nesta sessão (R21).")
+    return int(torch.cuda.get_device_properties(0).total_memory)
+
+
 def versoes_torch() -> dict[str, str]:
     """As versões do torch, do torchvision, do CUDA e do cuDNN."""
     import torchvision
@@ -89,6 +102,100 @@ class AdaptadoresTorch:
     segmentador: SegmentadorUNet
     armazem: ArmazemTorch
     gravador: GravadorRegistroJson
+
+
+def montar_passo(
+    regras: RegrasPreRegistradas,
+    seed: int,
+    passos_por_epoca: int,
+    precisao: str,
+    dispositivo: str,
+    caminho_pesos: Path,
+    sha256_pesos: str,
+) -> PassoTreino:
+    """Monta a rede e o passo de treino, na ordem da decisão 5 do passo 9l.
+
+    A rede nasce na CPU com a semente (seed, 3), recebe os pesos ImageNet
+    conferidos pelo hash e vai para o dispositivo; só então nascem o AdamW, o
+    GradScaler (só em float16) e o passo.
+
+    Args:
+        regras: ``REGRAS``.
+        seed: A seed do plano.
+        passos_por_epoca: Lotes por época (1.056 no CCSD, A72).
+        precisao: A precisão da GPU (``precisao_por_gpu``), ou "float32".
+        dispositivo: "cuda" no Colab; "cpu" nos testes.
+        caminho_pesos: Arquivo dos pesos ImageNet da ResNet-18.
+        sha256_pesos: Hash do manifesto dos pesos (A69).
+
+    Returns:
+        O passo de treino, com a rede, o otimizador e o GradScaler.
+
+    Raises:
+        ValueError: Se o hash dos pesos não conferir.
+    """
+    modelo = criar_unet_inicial(
+        seed,
+        dict(regras.propositos_semente)["pesos_iniciais"],
+        regras.canais_decoder_unet,
+        regras.modo_subida_unet,
+        regras.media_normalizacao,
+        regras.desvio_normalizacao,
+        regras.estatisticas_bn_encoder,
+    )
+    carregar_pesos_encoder(modelo, caminho_pesos, sha256_pesos)
+    modelo = modelo.to(dispositivo)
+    otimizador = criar_otimizador(
+        modelo, regras.betas_adam, regras.epsilon_adam, regras.decaimento_pesos
+    )
+    escalador = torch.amp.GradScaler(dispositivo) if precisao == "float16" else None
+    return PassoTreino(
+        modelo,
+        otimizador,
+        PerdaBceDice(
+            regras.peso_bce,
+            regras.peso_dice,
+            regras.epsilon_dice,
+            regras.peso_positivo_bce,
+        ),
+        ProgramacaoTaxa(
+            passos_por_epoca,
+            regras.n_epocas,
+            regras.epocas_aquecimento,
+            regras.epocas_encoder_congelado,
+            regras.epocas_aquecimento_encoder,
+        ),
+        regras.taxa_aprendizado,
+        regras.fracao_taxa_encoder,
+        precisao,
+        escalador,
+    )
+
+
+def montar_segmentador(
+    regras: RegrasPreRegistradas,
+    modelo: UNetResNet18,
+    precisao: str,
+    lado: int | None = None,
+) -> SegmentadorUNet:
+    """O segmentador da validação de cada época (passo 9j, decisão 2).
+
+    Args:
+        regras: ``REGRAS``.
+        modelo: A rede.
+        precisao: A mesma precisão do treino.
+        lado: Lado dos tiles; None usa ``lado_tile_nativo`` (os testes usam
+            fotos pequenas).
+    """
+    return SegmentadorUNet(
+        modelo,
+        lado=regras.lado_tile_nativo if lado is None else lado,
+        sobreposicao=regras.sobreposicao_validacao_epoca,
+        fracao_sigma=regras.sigma_peso_tile,
+        peso_minimo=regras.peso_minimo_tile,
+        precisao=precisao,
+        tamanho_lote=regras.tamanho_lote,
+    )
 
 
 def montar_adaptadores(
@@ -123,50 +230,14 @@ def montar_adaptadores(
     Raises:
         ValueError: Se o hash dos pesos não conferir.
     """
-    modelo = criar_unet_inicial(
+    passo = montar_passo(
+        regras,
         seed,
-        dict(regras.propositos_semente)["pesos_iniciais"],
-        regras.canais_decoder_unet,
-        regras.modo_subida_unet,
-        regras.media_normalizacao,
-        regras.desvio_normalizacao,
-        regras.estatisticas_bn_encoder,
-    )
-    carregar_pesos_encoder(modelo, caminho_pesos, sha256_pesos)
-    modelo = modelo.to(dispositivo)
-    otimizador = criar_otimizador(
-        modelo, regras.betas_adam, regras.epsilon_adam, regras.decaimento_pesos
-    )
-    escalador = torch.amp.GradScaler(dispositivo) if precisao == "float16" else None
-    passo = PassoTreino(
-        modelo,
-        otimizador,
-        PerdaBceDice(
-            regras.peso_bce,
-            regras.peso_dice,
-            regras.epsilon_dice,
-            regras.peso_positivo_bce,
-        ),
-        ProgramacaoTaxa(
-            passos_por_epoca,
-            regras.n_epocas,
-            regras.epocas_aquecimento,
-            regras.epocas_encoder_congelado,
-            regras.epocas_aquecimento_encoder,
-        ),
-        regras.taxa_aprendizado,
-        regras.fracao_taxa_encoder,
+        passos_por_epoca,
         precisao,
-        escalador,
-    )
-    segmentador = SegmentadorUNet(
-        modelo,
-        lado=regras.lado_tile_nativo,
-        sobreposicao=regras.sobreposicao_validacao_epoca,
-        fracao_sigma=regras.sigma_peso_tile,
-        peso_minimo=regras.peso_minimo_tile,
-        precisao=precisao,
-        tamanho_lote=regras.tamanho_lote,
+        dispositivo,
+        caminho_pesos,
+        sha256_pesos,
     )
     armazem = ArmazemTorch(
         GuardaCheckpoints(pasta_checkpoints, regras.copias_last),
@@ -175,9 +246,9 @@ def montar_adaptadores(
         seed,
     )
     return AdaptadoresTorch(
-        modelo=modelo,
+        modelo=passo.modelo,
         executor=ExecutorTorch(passo),
-        segmentador=segmentador,
+        segmentador=montar_segmentador(regras, passo.modelo, precisao),
         armazem=armazem,
         gravador=GravadorRegistroJson(destino_registro),
     )

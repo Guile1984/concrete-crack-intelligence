@@ -9,6 +9,8 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
         [--ate-epoca 2]
     python -m concrete_crack.presentation.treino abandonar <experiment_id>
         --motivo "..." [--de <cópia do registro no Drive>]
+    python -m concrete_crack.presentation.treino sonda
+        --drive /content/drive/MyDrive/concrete-crack --unidades 199.4 --taxa 2.17
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -33,6 +35,11 @@ O ``abandonar`` roda no computador local e encerra um registro planejado como
 "abandonado", com motivo: direto do plano do commit ou, com ``--de``, a partir
 da cópia do Drive, que tem de ter o mesmo plano. A versão final substitui a
 planejada em ``experiments/`` e é commitada (A79, item 1).
+
+O ``sonda`` roda no Colab, uma vez em cada GPU, e faz a parte 1 da A80: as
+mesmas conferências do ``rodar`` (sem plano: a sonda não é um treino), o tempo
+dos tiles e da classificação, as cinco corridas, a validação cronometrada e o
+JSON ``<drive>/sonda/sonda_<gpu>.json``, só com medições (passo 10e).
 """
 
 import argparse
@@ -78,6 +85,7 @@ from ..infrastructure.registro_divisao_json import carregar_registro_divisao
 from ..infrastructure.registro_execucao_json import gravar_registro, ler_registro
 from ..infrastructure.registro_pesos_url_json import carregar_registro_pesos_url
 from ..infrastructure.tiles_treino_png import classificar_tiles
+from ..services.sonda import ConfiguracaoSonda, ResultadoSonda, sondar
 from ..services.treino import (
     COMPLETO,
     FALHOU,
@@ -597,6 +605,137 @@ def rodar(
     return treinar(registro, ambiente, config, com_fissura, vazios, portas, ate_epoca)
 
 
+def configuracao_da_sonda(precisao_gpu: str) -> ConfiguracaoSonda:
+    """Os parâmetros da sonda, todos de ``REGRAS`` (A80, itens 1 e 2)."""
+    propositos = dict(REGRAS.propositos_semente)
+    return ConfiguracaoSonda(
+        seed=REGRAS.seeds_treino[0],
+        precisao_gpu=precisao_gpu,
+        passos_aquecimento=REGRAS.passos_aquecimento_sonda,
+        passos_medidos=REGRAS.passos_sonda,
+        passo_retomada=REGRAS.passo_retomada_sonda,
+        tamanho_lote=REGRAS.tamanho_lote,
+        razao_vazios=REGRAS.razao_vazios_por_fissura,
+        proposito_lotes=propositos["lotes"],
+        proposito_aumento=propositos["aumento"],
+        orientacoes=REGRAS.orientacoes_aumento,
+        faixa_brilho=REGRAS.faixa_brilho,
+        faixa_contraste=REGRAS.faixa_contraste,
+        limiares=REGRAS.limiares_frangi,
+    )
+
+
+def caminho_da_sonda(drive: Path, gpu: str) -> Path:
+    """Devolve ``<drive>/sonda/sonda_<gpu>.json``, com a GPU em minúsculas."""
+    return drive / "sonda" / f"sonda_{gpu.lower()}.json"
+
+
+def sondar_gpu(raiz: Path, drive: Path, unidades: float, taxa: float) -> Path:
+    """Roda a parte 1 da sonda na GPU desta sessão e grava o JSON.
+
+    Args:
+        raiz: Raiz do clone do commit da sonda.
+        drive: A pasta do projeto no Drive montado; precisa existir.
+        unidades: Saldo de unidades de computação antes desta sessão.
+        taxa: Taxa em unidades por hora mostrada pelo Colab para esta GPU.
+
+    Returns:
+        O caminho do JSON gravado.
+
+    Raises:
+        RuntimeError: Se a pasta estiver suja ou não houver GPU.
+        FileNotFoundError: Se o Drive não estiver montado ou faltar arquivo.
+        FileExistsError: Se a sonda desta GPU já existir no Drive.
+        ValueError: Se qualquer conferência falhar.
+    """
+    from ..infrastructure.sessao_torch import (
+        ligar_determinismo,
+        memoria_da_gpu,
+        nome_da_gpu,
+        versoes_torch,
+    )
+    from ..infrastructure.sonda_json import RegistroSonda, gravar_sonda
+    from ..infrastructure.sonda_torch import FabricaSondaTorch
+    from ..infrastructure.treino_torch import LeitorTilesPng
+
+    commit = commit_atual(raiz)
+    if not drive.is_dir():
+        raise FileNotFoundError(f"A pasta {drive} não existe: o Drive está montado?")
+    if unidades < 0 or taxa <= 0:
+        raise ValueError("O saldo não pode ser negativo, e a taxa deve ser positiva.")
+    runtime = os.environ.get("COLAB_RELEASE_TAG", "")
+    if not runtime:
+        raise ValueError("A variável COLAB_RELEASE_TAG não existe: isto é o Colab?")
+    ligar_determinismo(REGRAS.modo_deterministico, REGRAS.permitir_tf32)
+    nome = nome_da_gpu()
+    gpu = gpu_pelo_nome(nome)
+    destino = caminho_da_sonda(drive, gpu)
+    if destino.exists():
+        raise FileExistsError(
+            f"A sonda {destino} já existe; apague-a antes de repetir a medição."
+        )
+    precisao = dict(REGRAS.precisao_por_gpu)[gpu]
+    inicio = _agora()
+    antes = time.perf_counter()
+    regenerados = conferir_tiles(raiz, commit)
+    segundos_tiles = time.perf_counter() - antes
+    antes = time.perf_counter()
+    com_fissura, vazios = tiles_do_treino(raiz)
+    segundos_classificacao = time.perf_counter() - antes
+    config_treino = configuracao_do_treino(
+        com_fissura, vazios, REGRAS.seeds_treino[0], gpu
+    )
+    itens = fotos_da_validacao(raiz)
+    conferir_contagens(
+        len(com_fissura), len(vazios), config_treino.passos_por_epoca, len(itens)
+    )
+    caminho_pesos, sha256_pesos = pesos_do_encoder(raiz)
+    fabrica = FabricaSondaTorch(
+        REGRAS,
+        REGRAS.seeds_treino[0],
+        config_treino.passos_por_epoca,
+        "cuda",
+        caminho_pesos,
+        sha256_pesos,
+    )
+    resultado: ResultadoSonda = sondar(
+        fabrica,
+        LeitorTilesPng(pasta_tiles(raiz, FONTE_TREINO)),
+        FotosValidacaoBrutas(itens, REGRAS.limiar_binarizacao),
+        configuracao_da_sonda(precisao),
+        com_fissura,
+        vazios,
+        time.perf_counter,
+    )
+    validacao = resultado.validacao
+    registro = RegistroSonda(
+        gpu=gpu,
+        nome_gpu=nome,
+        memoria_total_bytes=memoria_da_gpu(),
+        taxa_unidades_hora=taxa,
+        unidades_antes=unidades,
+        commit=commit,
+        hash_regras=hash_das_regras(dataclasses.asdict(REGRAS)),
+        runtime_colab=runtime,
+        versoes={
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "pillow": versao_pillow(),
+            **versoes_torch(),
+        },
+        inicio=inicio,
+        segundos_tiles=segundos_tiles,
+        tiles_regenerados=regenerados,
+        segundos_classificacao=segundos_classificacao,
+        segundos_validacao_leitura=validacao.segundos_leitura,
+        segundos_validacao_previsao=validacao.segundos_previsao,
+        segundos_validacao_metricas=validacao.segundos_metricas,
+        corridas=resultado.corridas,
+    )
+    gravar_sonda(registro, destino)
+    return destino
+
+
 def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
     registro = planejar(
         raiz,
@@ -651,6 +790,12 @@ def _executar_abandonar(raiz: Path, args: argparse.Namespace) -> None:
     print("Faça o commit e o push da versão final (A79, item 1).")
 
 
+def _executar_sonda(raiz: Path, args: argparse.Namespace) -> None:
+    destino = sondar_gpu(raiz, args.drive.resolve(), args.unidades, args.taxa)
+    print(f"Sonda gravada em {destino}")
+    print("Anote o saldo depois da sessão; as decisões vêm do sonda decidir (A80).")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Executa um subcomando do treino.
 
@@ -688,6 +833,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     abandonar_p.add_argument("experiment_id")
     abandonar_p.add_argument("--motivo", required=True)
     abandonar_p.add_argument("--de", type=Path, default=None)
+    sonda_p = subcomandos.add_parser(
+        "sonda", help="parte 1 da sonda na GPU desta sessão (A80)"
+    )
+    sonda_p.add_argument("--drive", type=Path, required=True)
+    sonda_p.add_argument("--unidades", type=float, required=True)
+    sonda_p.add_argument("--taxa", type=float, required=True)
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
@@ -696,6 +847,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "abandonar":
             _executar_abandonar(raiz, args)
+            return 0
+        if args.subcomando == "sonda":
+            _executar_sonda(raiz, args)
             return 0
         resultado = _executar_rodar(raiz, args)
     except (ValueError, OSError, KeyError, RuntimeError) as erro:
