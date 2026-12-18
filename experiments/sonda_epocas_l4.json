@@ -1,0 +1,350 @@
+{
+  "status": "planejado",
+  "plano": {
+    "experiment_id": "sonda_epocas_l4",
+    "hipotese": "Duas épocas reais na L4, com a leitura antecipada, não divergem e cabem no orçamento (A74, A80, parte 2).",
+    "variavel_alterada": "nenhuma; medição do tempo real de época e teste de divergência",
+    "execucao_referencia": "sonda_l4",
+    "fonte_id": "ccsd",
+    "versao_dataset": "v1",
+    "sha256_manifesto": "80da125a8176fdabb7974c4c2665a6aafee4d779ab68b4741971f3f05b7652ef",
+    "sha256_split": "bd93defe4a450c0955f69c642deea6f8aec12d1456ad0532e4dac27e1b775087",
+    "seed": 20261205,
+    "regras": {
+      "proporcao_treino": 0.7,
+      "proporcao_validacao": 0.15,
+      "proporcao_teste": 0.15,
+      "seed_split": 20261022,
+      "max_experimentos_adicionais": 3,
+      "n_seeds_por_configuracao": 3,
+      "teto_custo_usd": 20.0,
+      "metrica_decisao": "cldice",
+      "metrica_candidatos_checkpoint": "dice",
+      "n_candidatos_checkpoint": 3,
+      "metrica_escolha_checkpoint": "cldice",
+      "avaliacoes_teste_por_conjunto": 1,
+      "n_inspecao_mascaras": 40,
+      "limiar_reprovacao_mascaras": 8,
+      "proporcao_relevante_mascaras": 0.25,
+      "seed_inspecao_mascaras": 20261022,
+      "limiares_binarizacao": [
+        16,
+        32,
+        48,
+        64,
+        80,
+        96,
+        112,
+        128,
+        144,
+        160,
+        176,
+        192,
+        208,
+        224,
+        240
+      ],
+      "limiar_binarizacao": 128,
+      "limiar_patamar_baixo": 64,
+      "limiar_patamar_alto": 192,
+      "razao_minima_patamar": 0.8,
+      "fracao_maxima_fissura_por_mascara": 0.1,
+      "fator_leitura_duplicatas": 8,
+      "lado_hash_duplicatas": 8,
+      "n_bases_controle_duplicatas": 40,
+      "seed_controle_duplicatas": 20261106,
+      "qualidade_jpeg_controle": 70,
+      "fatores_brilho_controle": [
+        0.85,
+        1.15
+      ],
+      "recortes_controle": [
+        0.05,
+        0.1
+      ],
+      "cobertura_limiar_duplicatas": 0.95,
+      "fracao_maxima_grupo_duplicatas": 0.1,
+      "fracao_maxima_pares_duplicatas": 0.02,
+      "modelo_embeddings": "vit_small_patch14_dinov2.lvd142m",
+      "lado_entrada_embeddings": 518,
+      "fator_leitura_embeddings": 4,
+      "densidade_minima_serie": 0.5,
+      "multiplos_faixas_vizinho": [
+        1.0,
+        2.0,
+        5.0,
+        10.0,
+        20.0
+      ],
+      "multiplos_sensibilidade_limiar": [
+        2.0,
+        5.0
+      ],
+      "multiplo_quase_ligadas": 2.0,
+      "fracao_maxima_quase_ligadas": 0.05,
+      "lado_tile_nativo": 512,
+      "fator_escala_reduzida": 2,
+      "lado_tile_reduzido": 256,
+      "regras_mascara_reduzida": [
+        "maioria",
+        "qualquer"
+      ],
+      "cores_classes_s2ds": [
+        [
+          "fundo",
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        [
+          "fissura",
+          [
+            255,
+            255,
+            255
+          ]
+        ],
+        [
+          "desplacamento",
+          [
+            255,
+            0,
+            0
+          ]
+        ],
+        [
+          "corrosao",
+          [
+            255,
+            255,
+            0
+          ]
+        ],
+        [
+          "eflorescencia",
+          [
+            0,
+            255,
+            255
+          ]
+        ],
+        [
+          "vegetacao",
+          [
+            0,
+            255,
+            0
+          ]
+        ],
+        [
+          "ponto_de_controle",
+          [
+            0,
+            0,
+            255
+          ]
+        ]
+      ],
+      "classe_fissura_s2ds": "fissura",
+      "alfa_rotulos_s2ds": 255,
+      "n_reamostragens_bootstrap": 10000,
+      "nivel_confianca_bootstrap": 0.95,
+      "seed_bootstrap": 20261117,
+      "metodo_esqueleto": "zhang",
+      "unidades_bootstrap": [
+        [
+          "ccsd",
+          "grupo"
+        ],
+        [
+          "s2ds",
+          "imagem"
+        ]
+      ],
+      "beta_frangi": 0.5,
+      "fracao_c_frangi": 0.5,
+      "percentil_c_frangi": 99.0,
+      "conectividade_componentes": 8,
+      "escalas_frangi": [
+        1.0,
+        2.0,
+        4.0,
+        8.0,
+        16.0
+      ],
+      "faixas_escalas_frangi": [
+        [
+          1.0,
+          2.0,
+          4.0
+        ],
+        [
+          1.0,
+          2.0,
+          4.0,
+          8.0
+        ],
+        [
+          2.0,
+          4.0,
+          8.0,
+          16.0
+        ],
+        [
+          1.0,
+          2.0,
+          4.0,
+          8.0,
+          16.0
+        ]
+      ],
+      "sigmas_fundo_frangi": [
+        0.0,
+        64.0
+      ],
+      "limiares_frangi": [
+        0.05,
+        0.15,
+        0.25,
+        0.35,
+        0.45,
+        0.55,
+        0.65,
+        0.75,
+        0.85,
+        0.95
+      ],
+      "tamanhos_minimos_frangi": [
+        0,
+        100,
+        1000
+      ],
+      "n_fotos_c_frangi": 40,
+      "n_pixels_c_frangi": 100000,
+      "seed_c_frangi": 20261120,
+      "encoder_unet": "resnet18",
+      "pesos_encoder_unet": "IMAGENET1K_V1",
+      "canais_decoder_unet": [
+        256,
+        128,
+        64,
+        32,
+        16
+      ],
+      "modo_subida_unet": "nearest",
+      "media_normalizacao": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "desvio_normalizacao": [
+        0.229,
+        0.224,
+        0.225
+      ],
+      "fator_reducao_unet": 32,
+      "peso_bce": 1.0,
+      "peso_dice": 1.0,
+      "epsilon_dice": 1.0,
+      "agregacao_dice": "lote",
+      "peso_positivo_bce": 1.0,
+      "razao_vazios_por_fissura": 1.0,
+      "lotes_estratificados": true,
+      "orientacoes_aumento": 8,
+      "faixa_brilho": [
+        0.8,
+        1.2
+      ],
+      "faixa_contraste": [
+        0.8,
+        1.2
+      ],
+      "otimizador": "adamw",
+      "betas_adam": [
+        0.9,
+        0.999
+      ],
+      "epsilon_adam": 1e-08,
+      "taxa_aprendizado": 0.001,
+      "fracao_taxa_encoder": 0.1,
+      "decaimento_pesos": 0.01,
+      "epocas_aquecimento": 1,
+      "programacao_taxa": "cosseno",
+      "n_epocas": 30,
+      "tamanho_lote": 8,
+      "epocas_encoder_congelado": 1,
+      "epocas_aquecimento_encoder": 1,
+      "estatisticas_bn_encoder": "imagenet",
+      "seeds_treino": [
+        20261205,
+        20261206,
+        20261207
+      ],
+      "propositos_semente": [
+        [
+          "lotes",
+          1
+        ],
+        [
+          "aumento",
+          2
+        ],
+        [
+          "pesos_iniciais",
+          3
+        ]
+      ],
+      "modo_deterministico": true,
+      "precisao_por_gpu": [
+        [
+          "L4",
+          "bfloat16"
+        ],
+        [
+          "T4",
+          "float16"
+        ]
+      ],
+      "permitir_tf32": false,
+      "copias_last": 2,
+      "tamanho_minimo_selecao_s1": 0,
+      "sobreposicao_previsao": 0.5,
+      "sobreposicao_validacao_epoca": 0.0,
+      "sigma_peso_tile": 0.125,
+      "peso_minimo_tile": 0.001,
+      "queda_minima_curva": 0.02,
+      "distancia_minima_pico_fim": 5,
+      "epocas_pico_tardio": 3,
+      "janela_treino_curto": 10,
+      "janela_plato": 5,
+      "queda_relativa_plato": 0.02,
+      "cldice_frangi_sem_limpeza": 0.7958201526188923,
+      "amplitude_maxima_seeds": 0.0364,
+      "passos_aquecimento_sonda": 5,
+      "passos_sonda": 50,
+      "passo_retomada_sonda": 25,
+      "ganho_minimo_precisao": 1.1,
+      "fracao_maxima_memoria": 0.9,
+      "fracao_maxima_leitura": 0.2,
+      "diferenca_empate_gpu": 0.1,
+      "gpu_preferida": "L4",
+      "preco_100_unidades_usd": 9.99,
+      "teto_unidades": 200.0,
+      "fracao_margem_orcamento": 0.8,
+      "treinos_previstos": 10,
+      "epocas_sonda": 2
+    },
+    "hash_regras": "d4d15f29c3cbdbed171581c7ca1b051e6c4e5cc501f189f30150c124063b22f1"
+  },
+  "ambiente": null,
+  "resultado": null,
+  "motivo": null,
+  "duracoes": {
+    "epocas_s": 0,
+    "parede_s": null
+  },
+  "epocas": [],
+  "retomadas": []
+}
