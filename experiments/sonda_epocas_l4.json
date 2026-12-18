@@ -1,5 +1,5 @@
 {
-  "status": "planejado",
+  "status": "abandonado",
   "plano": {
     "experiment_id": "sonda_epocas_l4",
     "hipotese": "Duas épocas reais na L4, com a leitura antecipada, não divergem e cabem no orçamento (A74, A80, parte 2).",
@@ -338,13 +338,70 @@
     },
     "hash_regras": "d4d15f29c3cbdbed171581c7ca1b051e6c4e5cc501f189f30150c124063b22f1"
   },
-  "ambiente": null,
+  "ambiente": {
+    "commit": "4c5bfbd1456485155eab2f84a8948ff98f4e4878",
+    "alteracoes_nao_commitadas": false,
+    "precisao": "bfloat16",
+    "modo_deterministico": true,
+    "gpu": "L4",
+    "unidades_antes": 191.49,
+    "versoes": {
+      "python": "3.13.16",
+      "numpy": "2.1.3",
+      "pillow": "13.0.0",
+      "torch": "2.11.0+cu130",
+      "torchvision": "0.26.0+cu130",
+      "cuda": "13.0",
+      "cudnn": "92700"
+    },
+    "runtime_colab": "release-colab-external-images_20261027-060057_RC00",
+    "inicio": "2026-12-18T13:16:18+00:00"
+  },
   "resultado": null,
-  "motivo": null,
+  "motivo": "Sonda: só as épocas da medição (A80).",
   "duracoes": {
-    "epocas_s": 0,
+    "epocas_s": 359.39497208700004,
     "parede_s": null
   },
-  "epocas": [],
+  "epocas": [
+    {
+      "epoca": 1,
+      "passo": 1056,
+      "eta_decoder": 0.001,
+      "eta_encoder": 0.0,
+      "perda_bce": 0.2591982780775817,
+      "perda_dice": 0.7453306207140541,
+      "perda_total": 1.0045288987916359,
+      "dice_validacao": 0.8665737880854355,
+      "limiar": 0.75,
+      "precisao_validacao": 0.889487195791902,
+      "recall_validacao": 0.8549581360827979,
+      "passos_nao_finitos": 0,
+      "passos_pulados_escalador": 0,
+      "pico_memoria_bytes": 1955124224,
+      "segundos_treino": 130.75053052500016,
+      "segundos_validacao": 58.22090820199992,
+      "entrou_candidatos": true
+    },
+    {
+      "epoca": 2,
+      "passo": 2112,
+      "eta_decoder": 0.0009970745217086512,
+      "eta_encoder": 9.970745217086512e-05,
+      "perda_bce": 0.036435664091241604,
+      "perda_dice": 0.1753255199415214,
+      "perda_total": 0.211761184032763,
+      "dice_validacao": 0.8486060148677289,
+      "limiar": 0.35,
+      "precisao_validacao": 0.8791991164556329,
+      "recall_validacao": 0.83241387230138,
+      "passos_nao_finitos": 0,
+      "passos_pulados_escalador": 0,
+      "pico_memoria_bytes": 1955124224,
+      "segundos_treino": 112.09381385400002,
+      "segundos_validacao": 58.32971950599995,
+      "entrou_candidatos": true
+    }
+  ],
   "retomadas": []
 }
