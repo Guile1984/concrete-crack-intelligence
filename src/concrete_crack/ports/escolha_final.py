@@ -33,6 +33,10 @@ class CacheAvaliacoes(Protocol):
 class FabricaSegmentadores(Protocol):
     """Monta o segmentador de um candidato, com os pesos conferidos."""
 
+    def sha256(self, epoca: int) -> str:
+        """O SHA-256 do arquivo do candidato, conferido contra o recibo."""
+        ...
+
     def segmentador(self, candidato: Candidato) -> Segmentador:
         """O segmentador com os pesos do candidato."""
         ...

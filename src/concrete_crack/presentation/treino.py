@@ -14,6 +14,8 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
     python -m concrete_crack.presentation.treino sonda-decidir --saldo 191.72
         [--gravar]
     python -m concrete_crack.presentation.treino sonda-epocas --saldo 188.58
+    python -m concrete_crack.presentation.treino escolher <experiment_id>
+        --de data/treinos/<experiment_id>/<experiment_id>.json --saldo-depois 182.0
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -61,10 +63,22 @@ arquivos commitados, nunca sobre o Drive: o registro abandonado
 dessa runtime e das regras de hoje, aplica a divergência, troca a época
 estimada pela medida, refaz o orçamento com o saldo digitado e lista o que
 contraria as regras; não grava nada (passo 10w).
+
+O ``escolher`` roda no computador local, uma vez por treino de 30 épocas, e
+faz a escolha final da A77 (item 4; passo 11a): parte da cópia do registro do
+Drive, com o mesmo plano do commit e todas as épocas; refaz o top de
+candidatos pelas linhas e confere as marcas; mede cada candidato nas fotos de
+validação, na CPU, em float32 e com sobreposição de 50%, em todos os limiares
+da grade e sem limpeza, com o cache retomável em
+``data/treinos/<experiment_id>/cache_escolha/``; escolhe pelo clDice e grava o
+registro "concluído", com a leitura da seed pelas regras da A79 nas
+observações. Os candidatos e os recibos ficam em
+``data/treinos/<experiment_id>/checkpoints/``, fora do Git.
 """
 
 import argparse
 import dataclasses
+import functools
 import json
 import os
 import platform
@@ -89,8 +103,15 @@ from ..config.caminhos import (
 )
 from ..config.regras import REGRAS
 from ..domain import registro_execucao as rx
-from ..domain.cabecalho_execucao import Ambiente, Plano, RegistroExecucao
+from ..domain.cabecalho_execucao import Ambiente, Plano, RegistroExecucao, Resultado
+from ..domain.candidatos import Finalista, escolher_final
+from ..domain.escolha_final import (
+    MedidaCandidato,
+    candidatos_do_registro,
+    texto_leitura_seed,
+)
 from ..domain.identidade_execucao import IdentidadeExecucao, hash_das_regras
+from ..domain.leitura_curvas import ParametrosLeitura, ler_seed
 from ..domain.lotes_treino import lotes_da_epoca
 from ..domain.registro_execucao import Andamento
 from ..domain.sonda import (
@@ -108,8 +129,13 @@ from ..infrastructure.ambiente_treino_json import (
 )
 from ..infrastructure.antecipador import AntecipadorThreads
 from ..infrastructure.arquivos import sha256_do_arquivo
+from ..infrastructure.cache_escolha_json import CacheEscolhaJson
 from ..infrastructure.commit_git import commit_atual
-from ..infrastructure.fotos_validacao import FotosValidacaoBrutas, FotoValidacao
+from ..infrastructure.fotos_validacao import (
+    FotosValidacaoBrutas,
+    FotoValidacao,
+    preparar_foto_validacao,
+)
 from ..infrastructure.imagens import versao_pillow
 from ..infrastructure.indice_tiles_json import carregar_indice_tiles
 from ..infrastructure.manifesto import carregar_fontes
@@ -120,6 +146,8 @@ from ..infrastructure.registro_execucao_json import gravar_registro, ler_registr
 from ..infrastructure.registro_pesos_url_json import carregar_registro_pesos_url
 from ..infrastructure.sonda_json import RegistroSonda, ler_sonda
 from ..infrastructure.tiles_treino_png import classificar_tiles
+from ..ports.escolha_final import FabricaSegmentadores
+from ..services.escolha_final import FotoEscolha, Progresso, medir_finalistas
 from ..services.sonda import ConfiguracaoSonda, ResultadoSonda, sondar
 from ..services.treino import (
     COMPLETO,
@@ -975,6 +1003,170 @@ def avaliar_sonda_epocas(raiz: Path, saldo: float) -> AvaliacaoEpocas:
     )
 
 
+def pasta_local_do_treino(raiz: Path, experiment_id: str) -> Path:
+    """Devolve ``data/treinos/<experiment_id>``, fora do Git (passo 11a)."""
+    return raiz / "data" / "treinos" / experiment_id
+
+
+def parametros_leitura() -> ParametrosLeitura:
+    """Os números das regras de leitura da A79, tirados de ``REGRAS``."""
+    return ParametrosLeitura(
+        queda_minima=REGRAS.queda_minima_curva,
+        distancia_minima_pico_fim=REGRAS.distancia_minima_pico_fim,
+        epocas_pico_tardio=REGRAS.epocas_pico_tardio,
+        janela_treino_curto=REGRAS.janela_treino_curto,
+        janela_plato=REGRAS.janela_plato,
+        queda_relativa_plato=REGRAS.queda_relativa_plato,
+        cldice_referencia=REGRAS.cldice_frangi_sem_limpeza,
+        amplitude_maxima=REGRAS.amplitude_maxima_seeds,
+    )
+
+
+def registro_para_escolha(
+    raiz: Path, experiment_id: str, copia: Path, saldo_depois: float
+) -> RegistroExecucao:
+    """Lê a cópia do Drive e exige um treino terminado do plano do commit.
+
+    Raises:
+        FileNotFoundError: Se faltar o registro do commit ou a cópia.
+        ValueError: Se o registro do commit não estiver "planejado", a cópia
+            for de outro plano, não estiver "em execução" com todas as
+            épocas, as regras de hoje não forem as do plano, ou o saldo
+            passar do saldo antes do treino.
+    """
+    planejado = ler_registro(caminho_registro_execucao(raiz, experiment_id))
+    if planejado.andamento.status != rx.PLANEJADO:
+        raise ValueError(
+            f"O registro do commit está {planejado.andamento.status}; um registro "
+            "encerrado não se reabre."
+        )
+    registro = copia_do_mesmo_plano(copia, planejado)
+    epocas = len(registro.andamento.epocas)
+    if registro.andamento.status != rx.EM_EXECUCAO or epocas != REGRAS.n_epocas:
+        raise ValueError(
+            f"A cópia está {registro.andamento.status} com {epocas} épocas; a "
+            f"escolha final pede o treino em execução com as {REGRAS.n_epocas}."
+        )
+    conferir_regras(registro.plano)
+    ambiente = registro.ambiente
+    if ambiente is None or saldo_depois > ambiente.unidades_antes:
+        antes = None if ambiente is None else ambiente.unidades_antes
+        raise ValueError(
+            f"O saldo {saldo_depois} passa do saldo antes do treino ({antes})."
+        )
+    return registro
+
+
+def registro_concluido(
+    registro: RegistroExecucao,
+    medidas: Sequence[MedidaCandidato],
+    saldo_depois: float,
+    hashes_checkpoints: dict[str, str],
+    fim: str,
+) -> RegistroExecucao:
+    """Monta o registro "concluído" com a escolha final e a leitura da seed.
+
+    Raises:
+        ValueError: Se as medidas não forem dos candidatos do registro.
+    """
+    linhas = registro.andamento.epocas
+    candidatos = candidatos_do_registro(linhas, REGRAS.n_candidatos_checkpoint)
+    if tuple(m.candidato for m in medidas) != candidatos:
+        raise ValueError("As medidas não são dos candidatos do registro.")
+    finalistas = tuple(Finalista(m.candidato, m.cldice) for m in medidas)
+    vencedor = escolher_final(finalistas)
+    leitura = ler_seed(
+        [linha.dice_validacao for linha in linhas],
+        [linha.perda_total for linha in linhas],
+        [linha.passos_nao_finitos for linha in linhas],
+        parametros_leitura(),
+    )
+    resultado = Resultado(
+        fim=fim,
+        unidades_depois=saldo_depois,
+        melhor_epoca=vencedor.vencedor.candidato.epoca,
+        limiar=vencedor.vencedor.candidato.limiar,
+        finalistas=finalistas,
+        ordem_difere=vencedor.ordem_difere,
+        hashes_checkpoints=hashes_checkpoints,
+        observacoes=texto_leitura_seed(leitura),
+    )
+    andamento = rx.mudar_status(registro.andamento, rx.CONCLUIDO, REGRAS.n_epocas)
+    return dataclasses.replace(registro, andamento=andamento, resultado=resultado)
+
+
+def fotos_da_escolha(raiz: Path) -> list[FotoEscolha]:
+    """As fotos de validação com o nome do split e a leitura conferida."""
+    nomes = carregar_registro_divisao(caminho_split(raiz)).divisao.validacao
+    itens = fotos_da_validacao(raiz)
+    return [
+        (
+            nome,
+            functools.partial(preparar_foto_validacao, item, REGRAS.limiar_binarizacao),
+        )
+        for nome, item in zip(nomes, itens, strict=True)
+    ]
+
+
+def escolher(
+    raiz: Path,
+    experiment_id: str,
+    copia: Path,
+    saldo_depois: float,
+    progresso: Progresso | None = None,
+    fabrica: FabricaSegmentadores | None = None,
+    fotos: Sequence[FotoEscolha] | None = None,
+) -> tuple[RegistroExecucao, tuple[MedidaCandidato, ...]]:
+    """A escolha final de um treino, com o registro "concluído" gravado.
+
+    Args:
+        raiz: Raiz do projeto.
+        experiment_id: Identificador da execução.
+        copia: A cópia do registro baixada do Drive.
+        saldo_depois: O saldo de unidades anotado depois da sessão.
+        progresso: Chamado depois de cada foto.
+        fabrica: A fábrica dos segmentadores; None usa a U-Net na CPU com os
+            candidatos de ``data/treinos/<experiment_id>/checkpoints``.
+        fotos: As fotos; None usa as de validação do split.
+
+    Returns:
+        O registro gravado e a medida de cada candidato.
+    """
+    registro = registro_para_escolha(raiz, experiment_id, copia, saldo_depois)
+    candidatos = candidatos_do_registro(
+        registro.andamento.epocas, REGRAS.n_candidatos_checkpoint
+    )
+    pasta = pasta_local_do_treino(raiz, experiment_id)
+    if fabrica is None:
+        from ..infrastructure.checkpoints import GuardaCheckpoints
+        from ..infrastructure.escolha_torch import FabricaCandidatosTorch
+
+        guarda = GuardaCheckpoints(pasta / "checkpoints", REGRAS.copias_last)
+        fabrica = FabricaCandidatosTorch(guarda, REGRAS)
+    shas = {c.epoca: fabrica.sha256(c.epoca) for c in candidatos}
+    chave = {
+        "limiares": REGRAS.limiares_frangi,
+        "sobreposicao": REGRAS.sobreposicao_previsao,
+        "metodo_esqueleto": REGRAS.metodo_esqueleto,
+        "lado": REGRAS.lado_tile_nativo,
+        "precisao": "float32",
+    }
+    cache = CacheEscolhaJson(pasta / "cache_escolha", chave, shas)
+    medidas = medir_finalistas(
+        candidatos,
+        fotos_da_escolha(raiz) if fotos is None else fotos,
+        fabrica,
+        cache,
+        REGRAS.limiares_frangi,
+        REGRAS.metodo_esqueleto,
+        progresso,
+    )
+    hashes = {f"candidato_e{epoca:02d}.pt": sha for epoca, sha in shas.items()}
+    concluido = registro_concluido(registro, medidas, saldo_depois, hashes, _agora())
+    gravar_registro(concluido, caminho_registro_execucao(raiz, experiment_id))
+    return concluido, medidas
+
+
 def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
     registro = planejar(
         raiz,
@@ -1094,6 +1286,42 @@ def _executar_sonda_epocas(raiz: Path, args: argparse.Namespace) -> None:
         print("Nada contraria as regras.")
 
 
+def _mostrar_foto() -> Progresso:
+    anterior = [time.perf_counter()]
+
+    def mostrar(epoca: int, feitas: int, total: int, do_cache: bool) -> None:
+        agora = time.perf_counter()
+        origem = "cache" if do_cache else f"{agora - anterior[0]:.1f} s"
+        anterior[0] = agora
+        print(
+            f"  candidato e{epoca:02d}: {feitas}/{total} fotos ({origem})", flush=True
+        )
+
+    return mostrar
+
+
+def _executar_escolher(raiz: Path, args: argparse.Namespace) -> None:
+    registro, medidas = escolher(
+        raiz, args.experiment_id, args.de.resolve(), args.saldo_depois, _mostrar_foto()
+    )
+    resultado = registro.resultado
+    assert resultado is not None
+    for m in medidas:
+        c = m.candidato
+        print(
+            f"Candidato e{c.epoca:02d}: Dice {c.dice:.4f} no limiar {c.limiar}; "
+            f"clDice {m.cldice:.4f} no limiar {m.limiar}"
+        )
+    print(f"Vencedor: época {resultado.melhor_epoca}; limiar do S1: {resultado.limiar}")
+    print(
+        "Ordem pelo clDice diferente da ordem pelo Dice: "
+        f"{'sim' if resultado.ordem_difere else 'não'}"
+    )
+    print(resultado.observacoes)
+    destino = caminho_registro_execucao(raiz, args.experiment_id)
+    print(f"Registro concluído gravado em {destino}; commite-o (A79, item 1).")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Executa um subcomando do treino.
 
@@ -1147,6 +1375,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "sonda-epocas", help="aplica a parte 2 da A80 ao registro abandonado"
     )
     epocas_p.add_argument("--saldo", type=float, required=True)
+    escolher_p = subcomandos.add_parser(
+        "escolher", help="escolha final de um treino pelo clDice (A77)"
+    )
+    escolher_p.add_argument("experiment_id")
+    escolher_p.add_argument("--de", type=Path, required=True)
+    escolher_p.add_argument("--saldo-depois", type=float, required=True)
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
@@ -1164,6 +1398,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "sonda-epocas":
             _executar_sonda_epocas(raiz, args)
+            return 0
+        if args.subcomando == "escolher":
+            _executar_escolher(raiz, args)
             return 0
         resultado = _executar_rodar(raiz, args)
     except (ValueError, OSError, KeyError, RuntimeError) as erro:
