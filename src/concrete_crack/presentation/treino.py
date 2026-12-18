@@ -12,6 +12,7 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
     python -m concrete_crack.presentation.treino sonda
         --drive /content/drive/MyDrive/concrete-crack --unidades 199.4 --taxa 2.17
     python -m concrete_crack.presentation.treino sonda-decidir --saldo 191.72
+        [--gravar]
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -45,7 +46,10 @@ JSON ``<drive>/sonda/sonda_<gpu>.json``, só com medições (passo 10e).
 O ``sonda-decidir`` roda no computador local, sobre os JSONs das duas GPUs
 commitados em ``experiments/``, e aplica as regras da A80 pelo domínio: confere
 que as sondas são comparáveis, escolhe a GPU, refaz o orçamento com o saldo
-digitado e lista o que contraria as regras (passo 10l).
+digitado e lista o que contraria as regras (passo 10l). Com ``--gravar``, e só
+se nada contrariar as regras, grava ``manifests/ambiente_treino.json`` com a
+GPU escolhida, a runtime das sondas e o SHA-256 de cada uma; daí em diante, o
+``rodar`` recusa outra GPU ou outra runtime (passo 10l, decisão 4).
 """
 
 import argparse
@@ -80,6 +84,11 @@ from ..domain.lotes_treino import lotes_da_epoca
 from ..domain.registro_execucao import Andamento
 from ..domain.sonda import CriteriosSonda, DecisaoSonda, decidir
 from ..domain.tiles_treino import ids_do_treino, separar_por_fissura
+from ..infrastructure.ambiente_treino_json import (
+    AmbienteTreino,
+    gravar_ambiente,
+    ler_ambiente,
+)
 from ..infrastructure.arquivos import sha256_do_arquivo
 from ..infrastructure.commit_git import commit_atual
 from ..infrastructure.fotos_validacao import FotosValidacaoBrutas, FotoValidacao
@@ -91,7 +100,7 @@ from ..infrastructure.pesos_torchvision import baixar_url
 from ..infrastructure.registro_divisao_json import carregar_registro_divisao
 from ..infrastructure.registro_execucao_json import gravar_registro, ler_registro
 from ..infrastructure.registro_pesos_url_json import carregar_registro_pesos_url
-from ..infrastructure.sonda_json import ler_sonda
+from ..infrastructure.sonda_json import RegistroSonda, ler_sonda
 from ..infrastructure.tiles_treino_png import classificar_tiles
 from ..services.sonda import ConfiguracaoSonda, ResultadoSonda, sondar
 from ..services.treino import (
@@ -336,6 +345,44 @@ def gpu_pelo_nome(nome: str) -> str:
     return GPUS[nome]
 
 
+def caminho_ambiente_treino(raiz: Path) -> Path:
+    """Devolve ``manifests/ambiente_treino.json``."""
+    return raiz / "manifests" / "ambiente_treino.json"
+
+
+def conferir_ambiente(ambiente: AmbienteTreino, gpu: str, runtime: str) -> None:
+    """Exige a GPU e a runtime escolhidas pela sonda (A80, item 5; A81).
+
+    Raises:
+        ValueError: Se a GPU ou a runtime da sessão forem outras.
+    """
+    if gpu != ambiente.gpu:
+        raise ValueError(
+            f"Esta sessão tem a {gpu}, e a sonda escolheu a {ambiente.gpu}: troque "
+            "a GPU da sessão (A81)."
+        )
+    if runtime != ambiente.runtime_colab:
+        raise ValueError(
+            f"Esta sessão roda na runtime {runtime}, e a sonda fixou a "
+            f"{ambiente.runtime_colab}: escolha a versão fixa certa (A80, item 5)."
+        )
+
+
+def ambiente_escolhido(raiz: Path) -> AmbienteTreino:
+    """Lê o manifesto do ambiente, com uma mensagem clara se ele faltar.
+
+    Raises:
+        FileNotFoundError: Se o ``sonda-decidir --gravar`` ainda não rodou.
+    """
+    caminho = caminho_ambiente_treino(raiz)
+    if not caminho.exists():
+        raise FileNotFoundError(
+            f"Falta {caminho.name}: rode o sonda-decidir --gravar e commite o "
+            "manifesto antes de treinar (A81)."
+        )
+    return ler_ambiente(caminho)
+
+
 def conferir_gpu_da_retomada(registro: RegistroExecucao, gpu: str) -> None:
     """Exige, numa execução já começada, a mesma GPU da primeira sessão (R21).
 
@@ -560,6 +607,7 @@ def rodar(
         raise ValueError("A variável COLAB_RELEASE_TAG não existe: isto é o Colab?")
     ligar_determinismo(REGRAS.modo_deterministico, REGRAS.permitir_tf32)
     gpu = gpu_pelo_nome(nome_da_gpu())
+    conferir_ambiente(ambiente_escolhido(raiz), gpu, runtime)
     conferir_gpu_da_retomada(registro, gpu)
     precisao = dict(REGRAS.precisao_por_gpu)[gpu]
     inicio = _agora()
@@ -767,21 +815,14 @@ def criterios_da_sonda() -> CriteriosSonda:
     )
 
 
-def decidir_sonda(raiz: Path, saldo: float) -> DecisaoSonda:
-    """Aplica as regras da A80 às sondas commitadas das duas GPUs.
-
-    Args:
-        raiz: Raiz do projeto.
-        saldo: O saldo de unidades agora, digitado.
-
-    Returns:
-        A decisão: a GPU, o orçamento e as contrariedades.
+def ler_sondas(raiz: Path) -> list[RegistroSonda]:
+    """Lê as sondas commitadas das duas GPUs e exige que se comparem.
 
     Raises:
         FileNotFoundError: Se faltar a sonda de alguma GPU.
         ValueError: Se as sondas não forem comparáveis (commit, regras ou
-            runtime diferentes, tiles não regenerados), se as regras de hoje
-            não forem as delas, ou se o saldo passar do saldo inicial.
+            runtime diferentes, tiles não regenerados), ou se as regras de
+            hoje não forem as delas.
     """
     registros = [ler_sonda(caminho_sonda_commitada(raiz, gpu)) for gpu in GPUS.values()]
     for campo in ("commit", "hash_regras", "runtime_colab"):
@@ -795,6 +836,25 @@ def decidir_sonda(raiz: Path, saldo: float) -> DecisaoSonda:
             f"A sonda da {', '.join(sem_tiles)} não regenerou os tiles; o custo "
             "deles ficaria fora da previsão."
         )
+    return registros
+
+
+def decidir_sonda(raiz: Path, saldo: float) -> DecisaoSonda:
+    """Aplica as regras da A80 às sondas commitadas das duas GPUs.
+
+    Args:
+        raiz: Raiz do projeto.
+        saldo: O saldo de unidades agora, digitado.
+
+    Returns:
+        A decisão: a GPU, o orçamento e as contrariedades.
+
+    Raises:
+        FileNotFoundError: Se faltar a sonda de alguma GPU.
+        ValueError: Se as sondas não se compararem, ou se o saldo passar do
+            saldo antes da primeira sessão.
+    """
+    registros = ler_sondas(raiz)
     primeira = min(registros, key=lambda r: r.inicio)
     if saldo > primeira.unidades_antes:
         raise ValueError(
@@ -806,6 +866,35 @@ def decidir_sonda(raiz: Path, saldo: float) -> DecisaoSonda:
         criterios_da_sonda(),
         primeira.unidades_antes - saldo,
     )
+
+
+def gravar_ambiente_escolhido(raiz: Path, decisao: DecisaoSonda) -> Path:
+    """Grava o manifesto do ambiente, só se nada contrariar as regras.
+
+    Returns:
+        O caminho do manifesto gravado.
+
+    Raises:
+        ValueError: Se a decisão contrariar as regras (passo 10l, decisão 3).
+        FileExistsError: Se o manifesto já existir.
+    """
+    if decisao.contrariedades:
+        raise ValueError(
+            "A decisão contraria as regras; nada é gravado antes de um "
+            "pré-registro: " + "; ".join(decisao.contrariedades)
+        )
+    registros = ler_sondas(raiz)
+    ambiente = AmbienteTreino(
+        gpu=decisao.gpu,
+        runtime_colab=registros[0].runtime_colab,
+        sha256_sondas={
+            r.gpu: sha256_do_arquivo(caminho_sonda_commitada(raiz, r.gpu))
+            for r in registros
+        },
+    )
+    destino = caminho_ambiente_treino(raiz)
+    gravar_ambiente(ambiente, destino)
+    return destino
 
 
 def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
@@ -893,6 +982,9 @@ def _executar_sonda_decidir(raiz: Path, args: argparse.Namespace) -> None:
             print(f"  - {item}")
     else:
         print("Nada contraria as regras.")
+    if args.gravar:
+        destino = gravar_ambiente_escolhido(raiz, decisao)
+        print(f"Ambiente gravado em {destino}; commite-o com a A81.")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -942,6 +1034,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "sonda-decidir", help="aplica as regras da A80 às sondas commitadas"
     )
     decidir_p.add_argument("--saldo", type=float, required=True)
+    decidir_p.add_argument("--gravar", action="store_true")
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
