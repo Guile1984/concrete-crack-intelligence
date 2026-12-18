@@ -16,7 +16,9 @@ arquivos. As regras são as da A80, item 3:
 
 As medianas servem às comparações; as médias, ao orçamento (passo 10e,
 decisão 2). A previsão conta uma sessão, e portanto uma geração de tiles, por
-treino (passo 10e, decisão 6).
+treino (passo 10e, decisão 6). ``decidir`` junta tudo: avalia cada GPU,
+escolhe uma e lista o que, na escolhida, contraria as regras (passo 10l,
+decisão 3).
 """
 
 import math
@@ -278,3 +280,117 @@ def segundos_medios_epoca(linhas: Sequence[LinhaEpoca]) -> float:
         linha.segundos_treino + linha.segundos_validacao for linha in linhas
     )
     return total / len(linhas)
+
+
+@dataclass(frozen=True, slots=True)
+class CriteriosSonda:
+    """Os valores da A80 e das regras que a decisão usa, tirados de ``REGRAS``.
+
+    Attributes:
+        passos_por_epoca: Lotes por época (1.056 no CCSD, A72).
+        n_epocas: Épocas de um treino.
+        treinos: Treinos previstos no plano.
+        ganho_minimo: Ganho mínimo da precisão mista.
+        fracao_maxima_memoria: Fração máxima da memória da GPU no pico.
+        fracao_maxima_leitura: Fração da leitura que exige a leitura antecipada.
+        gpu_preferida: A GPU que vence o empate.
+        diferenca_empate: A diferença relativa abaixo da qual há empate.
+        teto_unidades: O teto do projeto em unidades.
+        fracao_margem: A fração do teto que a previsão pode ocupar.
+        precisao_por_gpu: A precisão pré-registrada de cada GPU (A76).
+        modo_deterministico: Se as regras ligam o modo determinístico (A76).
+    """
+
+    passos_por_epoca: int
+    n_epocas: int
+    treinos: int
+    ganho_minimo: float
+    fracao_maxima_memoria: float
+    fracao_maxima_leitura: float
+    gpu_preferida: str
+    diferenca_empate: float
+    teto_unidades: float
+    fracao_margem: float
+    precisao_por_gpu: Mapping[str, str]
+    modo_deterministico: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DecisaoSonda:
+    """A escolha da GPU e as conferências contra as regras (A80, A81).
+
+    Attributes:
+        avaliacoes: A avaliação de cada GPU medida.
+        gpu: A GPU escolhida.
+        unidades_gastas: Unidades já gastas (a sonda).
+        unidades_previstas: O plano na GPU escolhida mais o já gasto.
+        cabe: Se a previsão cabe na margem do teto.
+        contrariedades: O que, na GPU escolhida, contraria as regras e exige
+            uma mudança pré-registrada antes do S1; vazio se nada.
+    """
+
+    avaliacoes: Mapping[str, AvaliacaoGpu]
+    gpu: str
+    unidades_gastas: float
+    unidades_previstas: float
+    cabe: bool
+    contrariedades: tuple[str, ...]
+
+
+def decidir(
+    medicoes: Sequence[MedicaoSonda], criterios: CriteriosSonda, unidades_gastas: float
+) -> DecisaoSonda:
+    """Avalia cada GPU, escolhe uma e confere a escolha contra as regras.
+
+    Raises:
+        ValueError: Sem medições, com GPU repetida ou com gasto negativo.
+    """
+    gpus = [medicao.gpu for medicao in medicoes]
+    if not gpus or len(set(gpus)) != len(gpus):
+        raise ValueError("A decisão precisa de uma medição por GPU, sem repetir.")
+    if not math.isfinite(unidades_gastas) or unidades_gastas < 0:
+        raise ValueError("O gasto deve ser finito e não negativo.")
+    avaliacoes = {
+        medicao.gpu: avaliar_gpu(
+            medicao,
+            criterios.passos_por_epoca,
+            criterios.n_epocas,
+            criterios.treinos,
+            criterios.ganho_minimo,
+            criterios.fracao_maxima_memoria,
+            criterios.fracao_maxima_leitura,
+        )
+        for medicao in medicoes
+    }
+    gpu = escolher_gpu(
+        {nome: a.unidades_plano for nome, a in avaliacoes.items()},
+        criterios.gpu_preferida,
+        criterios.diferenca_empate,
+    )
+    escolhida = avaliacoes[gpu]
+    cabe = cabe_no_orcamento(
+        escolhida.unidades_plano,
+        unidades_gastas,
+        criterios.teto_unidades,
+        criterios.fracao_margem,
+    )
+    contrariedades = []
+    if criterios.modo_deterministico and not escolhida.deterministico:
+        contrariedades.append("o modo determinístico não reproduziu os pesos (A76)")
+    if escolhida.precisao != criterios.precisao_por_gpu[gpu]:
+        contrariedades.append(
+            f"a precisão que fica é {escolhida.precisao}, e as regras dizem "
+            f"{criterios.precisao_por_gpu[gpu]} (A76, A80)"
+        )
+    if not escolhida.memoria_ok:
+        contrariedades.append("o pico de memória passa da fração máxima (A74, A80)")
+    if not cabe:
+        contrariedades.append("a previsão passa da margem do teto (A74, A76, A80)")
+    return DecisaoSonda(
+        avaliacoes=avaliacoes,
+        gpu=gpu,
+        unidades_gastas=unidades_gastas,
+        unidades_previstas=escolhida.unidades_plano + unidades_gastas,
+        cabe=cabe,
+        contrariedades=tuple(contrariedades),
+    )

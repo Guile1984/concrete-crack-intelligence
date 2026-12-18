@@ -11,6 +11,7 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
         --motivo "..." [--de <cópia do registro no Drive>]
     python -m concrete_crack.presentation.treino sonda
         --drive /content/drive/MyDrive/concrete-crack --unidades 199.4 --taxa 2.17
+    python -m concrete_crack.presentation.treino sonda-decidir --saldo 191.72
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -40,6 +41,11 @@ O ``sonda`` roda no Colab, uma vez em cada GPU, e faz a parte 1 da A80: as
 mesmas conferências do ``rodar`` (sem plano: a sonda não é um treino), o tempo
 dos tiles e da classificação, as cinco corridas, a validação cronometrada e o
 JSON ``<drive>/sonda/sonda_<gpu>.json``, só com medições (passo 10e).
+
+O ``sonda-decidir`` roda no computador local, sobre os JSONs das duas GPUs
+commitados em ``experiments/``, e aplica as regras da A80 pelo domínio: confere
+que as sondas são comparáveis, escolhe a GPU, refaz o orçamento com o saldo
+digitado e lista o que contraria as regras (passo 10l).
 """
 
 import argparse
@@ -72,6 +78,7 @@ from ..domain.cabecalho_execucao import Ambiente, Plano, RegistroExecucao
 from ..domain.identidade_execucao import IdentidadeExecucao, hash_das_regras
 from ..domain.lotes_treino import lotes_da_epoca
 from ..domain.registro_execucao import Andamento
+from ..domain.sonda import CriteriosSonda, DecisaoSonda, decidir
 from ..domain.tiles_treino import ids_do_treino, separar_por_fissura
 from ..infrastructure.arquivos import sha256_do_arquivo
 from ..infrastructure.commit_git import commit_atual
@@ -84,6 +91,7 @@ from ..infrastructure.pesos_torchvision import baixar_url
 from ..infrastructure.registro_divisao_json import carregar_registro_divisao
 from ..infrastructure.registro_execucao_json import gravar_registro, ler_registro
 from ..infrastructure.registro_pesos_url_json import carregar_registro_pesos_url
+from ..infrastructure.sonda_json import ler_sonda
 from ..infrastructure.tiles_treino_png import classificar_tiles
 from ..services.sonda import ConfiguracaoSonda, ResultadoSonda, sondar
 from ..services.treino import (
@@ -736,6 +744,70 @@ def sondar_gpu(raiz: Path, drive: Path, unidades: float, taxa: float) -> Path:
     return destino
 
 
+def caminho_sonda_commitada(raiz: Path, gpu: str) -> Path:
+    """Devolve ``experiments/sonda_<gpu>.json``, com a GPU em minúsculas."""
+    return raiz / "experiments" / f"sonda_{gpu.lower()}.json"
+
+
+def criterios_da_sonda() -> CriteriosSonda:
+    """Os critérios da decisão, todos de ``REGRAS`` e das contagens medidas."""
+    return CriteriosSonda(
+        passos_por_epoca=LOTES_POR_EPOCA,
+        n_epocas=REGRAS.n_epocas,
+        treinos=REGRAS.treinos_previstos,
+        ganho_minimo=REGRAS.ganho_minimo_precisao,
+        fracao_maxima_memoria=REGRAS.fracao_maxima_memoria,
+        fracao_maxima_leitura=REGRAS.fracao_maxima_leitura,
+        gpu_preferida=REGRAS.gpu_preferida,
+        diferenca_empate=REGRAS.diferenca_empate_gpu,
+        teto_unidades=REGRAS.teto_unidades,
+        fracao_margem=REGRAS.fracao_margem_orcamento,
+        precisao_por_gpu=dict(REGRAS.precisao_por_gpu),
+        modo_deterministico=REGRAS.modo_deterministico,
+    )
+
+
+def decidir_sonda(raiz: Path, saldo: float) -> DecisaoSonda:
+    """Aplica as regras da A80 às sondas commitadas das duas GPUs.
+
+    Args:
+        raiz: Raiz do projeto.
+        saldo: O saldo de unidades agora, digitado.
+
+    Returns:
+        A decisão: a GPU, o orçamento e as contrariedades.
+
+    Raises:
+        FileNotFoundError: Se faltar a sonda de alguma GPU.
+        ValueError: Se as sondas não forem comparáveis (commit, regras ou
+            runtime diferentes, tiles não regenerados), se as regras de hoje
+            não forem as delas, ou se o saldo passar do saldo inicial.
+    """
+    registros = [ler_sonda(caminho_sonda_commitada(raiz, gpu)) for gpu in GPUS.values()]
+    for campo in ("commit", "hash_regras", "runtime_colab"):
+        if len({getattr(r, campo) for r in registros}) != 1:
+            raise ValueError(f"As sondas têm {campo} diferentes; não se comparam.")
+    if registros[0].hash_regras != hash_das_regras(dataclasses.asdict(REGRAS)):
+        raise ValueError("As regras de hoje não são as das sondas.")
+    sem_tiles = [r.gpu for r in registros if not r.tiles_regenerados]
+    if sem_tiles:
+        raise ValueError(
+            f"A sonda da {', '.join(sem_tiles)} não regenerou os tiles; o custo "
+            "deles ficaria fora da previsão."
+        )
+    primeira = min(registros, key=lambda r: r.inicio)
+    if saldo > primeira.unidades_antes:
+        raise ValueError(
+            f"O saldo {saldo} passa do saldo antes da primeira sessão "
+            f"({primeira.unidades_antes})."
+        )
+    return decidir(
+        [r.medicao() for r in registros],
+        criterios_da_sonda(),
+        primeira.unidades_antes - saldo,
+    )
+
+
 def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
     registro = planejar(
         raiz,
@@ -796,6 +868,33 @@ def _executar_sonda(raiz: Path, args: argparse.Namespace) -> None:
     print("Anote o saldo depois da sessão; as decisões vêm do sonda decidir (A80).")
 
 
+def _executar_sonda_decidir(raiz: Path, args: argparse.Namespace) -> None:
+    decisao = decidir_sonda(raiz, args.saldo)
+    for gpu, a in sorted(decisao.avaliacoes.items()):
+        print(f"{gpu}:")
+        print(f"  determinismo: {'fica' if a.deterministico else 'sai'}")
+        print(f"  retomada idêntica: {'sim' if a.retomada_identica else 'não'}")
+        print(f"  ganho da precisão: {a.ganho_precisao:.2f} -> {a.precisao}")
+        print(f"  custo do modo: {a.custo_modo:.3f}")
+        print(f"  memória: {'cabe' if a.memoria_ok else 'não cabe'}")
+        print(f"  leitura antecipada: {'obrigatória' if a.leitura_paralela else 'não'}")
+        print(f"  época: {a.segundos_epoca:.1f} s")
+        print(f"  unidades do plano: {a.unidades_plano:.2f}")
+    teto = REGRAS.teto_unidades * REGRAS.fracao_margem_orcamento
+    print(f"GPU escolhida: {decisao.gpu}")
+    print(
+        f"Orçamento: {decisao.unidades_previstas:.2f} de {teto:.0f} unidades "
+        f"(gasto até aqui: {decisao.unidades_gastas:.2f}); "
+        f"{'cabe' if decisao.cabe else 'não cabe'}"
+    )
+    if decisao.contrariedades:
+        print("Contraria as regras; é preciso um pré-registro antes do S1:")
+        for item in decisao.contrariedades:
+            print(f"  - {item}")
+    else:
+        print("Nada contraria as regras.")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Executa um subcomando do treino.
 
@@ -839,6 +938,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     sonda_p.add_argument("--drive", type=Path, required=True)
     sonda_p.add_argument("--unidades", type=float, required=True)
     sonda_p.add_argument("--taxa", type=float, required=True)
+    decidir_p = subcomandos.add_parser(
+        "sonda-decidir", help="aplica as regras da A80 às sondas commitadas"
+    )
+    decidir_p.add_argument("--saldo", type=float, required=True)
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
@@ -850,6 +953,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "sonda":
             _executar_sonda(raiz, args)
+            return 0
+        if args.subcomando == "sonda-decidir":
+            _executar_sonda_decidir(raiz, args)
             return 0
         resultado = _executar_rodar(raiz, args)
     except (ValueError, OSError, KeyError, RuntimeError) as erro:
