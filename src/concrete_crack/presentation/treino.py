@@ -16,6 +16,7 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
     python -m concrete_crack.presentation.treino sonda-epocas --saldo 188.58
     python -m concrete_crack.presentation.treino escolher <experiment_id>
         --de data/treinos/<experiment_id>/<experiment_id>.json --saldo-depois 182.0
+    python -m concrete_crack.presentation.treino ler-s1
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -74,6 +75,13 @@ da grade e sem limpeza, com o cache retomável em
 registro "concluído", com a leitura da seed pelas regras da A79 nas
 observações. Os candidatos e os recibos ficam em
 ``data/treinos/<experiment_id>/checkpoints/``, fora do Git.
+
+O ``ler-s1`` roda no computador local, depois das 3 escolhas finais, sobre os
+registros concluídos ``experiments/s1_seed<seed>.json`` de cada uma das
+``seeds_treino``, e aplica as regras de leitura da A79: as da seed (1, 2, do
+platô e 5) e as da configuração (3, o clDice médio contra o Frangi sem
+limpeza, e 4, a amplitude entre seeds). Não grava nada: a leitura vai para o
+NOTES (passo 11a, decisão 1).
 """
 
 import argparse
@@ -111,7 +119,13 @@ from ..domain.escolha_final import (
     texto_leitura_seed,
 )
 from ..domain.identidade_execucao import IdentidadeExecucao, hash_das_regras
-from ..domain.leitura_curvas import ParametrosLeitura, ler_seed
+from ..domain.leitura_curvas import (
+    LeituraConfiguracao,
+    LeituraSeed,
+    ParametrosLeitura,
+    ler_configuracao,
+    ler_seed,
+)
 from ..domain.lotes_treino import lotes_da_epoca
 from ..domain.registro_execucao import Andamento
 from ..domain.sonda import (
@@ -1167,6 +1181,70 @@ def escolher(
     return concluido, medidas
 
 
+def ids_do_s1() -> list[str]:
+    """Os ``experiment_id`` do S1, um por seed de ``seeds_treino`` (passo 10y)."""
+    return [f"s1_seed{seed}" for seed in REGRAS.seeds_treino]
+
+
+def leitura_da_seed(registro: RegistroExecucao) -> LeituraSeed:
+    """As regras da seed (1, 2, do platô e 5) aplicadas às linhas do registro."""
+    linhas = registro.andamento.epocas
+    return ler_seed(
+        [linha.dice_validacao for linha in linhas],
+        [linha.perda_total for linha in linhas],
+        [linha.passos_nao_finitos for linha in linhas],
+        parametros_leitura(),
+    )
+
+
+def cldice_final(registro: RegistroExecucao) -> float:
+    """O clDice do checkpoint escolhido, tirado dos finalistas do resultado.
+
+    Raises:
+        ValueError: Se o registro não tiver resultado.
+    """
+    resultado = registro.resultado
+    if resultado is None:
+        raise ValueError(
+            f"O registro {registro.plano.experiment_id} não tem resultado."
+        )
+    return next(
+        f.cldice
+        for f in resultado.finalistas
+        if f.candidato.epoca == resultado.melhor_epoca
+    )
+
+
+def ler_s1(raiz: Path) -> tuple[list[RegistroExecucao], LeituraConfiguracao]:
+    """Lê os 3 registros do S1 e aplica as regras de leitura da A79.
+
+    Returns:
+        Os registros, na ordem das seeds, e a leitura da configuração.
+
+    Raises:
+        FileNotFoundError: Se faltar o registro de alguma seed.
+        ValueError: Se algum registro não estiver "concluído", ou se eles não
+            tiverem as mesmas regras.
+    """
+    registros = [ler_registro(caminho_registro_execucao(raiz, i)) for i in ids_do_s1()]
+    abertos = [
+        r.plano.experiment_id for r in registros if r.andamento.status != rx.CONCLUIDO
+    ]
+    if abertos:
+        raise ValueError(
+            f"Ainda sem a escolha final: {', '.join(abertos)}; rode o escolher e "
+            "commite antes da leitura."
+        )
+    if len({r.plano.hash_regras for r in registros}) != 1:
+        raise ValueError("Os registros do S1 têm regras diferentes; não se comparam.")
+    leitura = ler_configuracao(
+        [leitura_da_seed(r) for r in registros],
+        [cldice_final(r) for r in registros],
+        parametros_leitura(),
+    )
+    return registros, leitura
+
+
 def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
     registro = planejar(
         raiz,
@@ -1322,6 +1400,39 @@ def _executar_escolher(raiz: Path, args: argparse.Namespace) -> None:
     print(f"Registro concluído gravado em {destino}; commite-o (A79, item 1).")
 
 
+def _sim_nao(valor: bool) -> str:
+    return "sim" if valor else "não"
+
+
+def _executar_ler_s1(raiz: Path, args: argparse.Namespace) -> None:
+    registros, leitura = ler_s1(raiz)
+    for registro, seed in zip(registros, leitura.seeds, strict=True):
+        resultado = registro.resultado
+        assert resultado is not None
+        final = cldice_final(registro)
+        print(
+            f"{registro.plano.experiment_id}: clDice final {final:.4f} "
+            f"(época {resultado.melhor_epoca}); pico do Dice na época "
+            f"{seed.epoca_pico} ({seed.dice_pico:.4f}); overfitting: "
+            f"{_sim_nao(seed.overfitting)}; treino curto: "
+            f"{_sim_nao(seed.treino_curto)}; platô alto: {_sim_nao(seed.plato_alto)}; "
+            f"instabilidade numérica: {_sim_nao(seed.instabilidade_numerica)}"
+        )
+    print(
+        f"clDice médio: {leitura.cldice_medio:.4f} (Frangi sem limpeza: "
+        f"{REGRAS.cldice_frangi_sem_limpeza:.4f}); supera o Frangi (regra 3): "
+        f"{_sim_nao(not leitura.nao_supera_frangi)}"
+    )
+    if leitura.rotulo_frangi is not None:
+        print(f"Causa provável (regra 3): {leitura.rotulo_frangi}")
+    print(
+        f"Amplitude entre seeds: {leitura.amplitude_cldice:.4f} (máximo "
+        f"{REGRAS.amplitude_maxima_seeds:.4f}); instável (regra 4): "
+        f"{_sim_nao(leitura.instavel)}"
+    )
+    print("A leitura vai para o NOTES; nada foi gravado (A79, item 4).")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Executa um subcomando do treino.
 
@@ -1381,6 +1492,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     escolher_p.add_argument("experiment_id")
     escolher_p.add_argument("--de", type=Path, required=True)
     escolher_p.add_argument("--saldo-depois", type=float, required=True)
+    subcomandos.add_parser("ler-s1", help="regras de leitura da A79 sobre o S1")
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
@@ -1401,6 +1513,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "escolher":
             _executar_escolher(raiz, args)
+            return 0
+        if args.subcomando == "ler-s1":
+            _executar_ler_s1(raiz, args)
             return 0
         resultado = _executar_rodar(raiz, args)
     except (ValueError, OSError, KeyError, RuntimeError) as erro:
