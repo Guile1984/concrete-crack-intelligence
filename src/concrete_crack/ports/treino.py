@@ -1,20 +1,24 @@
 """Os ports do serviço de treino (Sprint 3b, peça 9).
 
 O serviço de treino só conversa com estes contratos e com o ``Segmentador``:
-quem treina um lote, quem lê os tiles, quem percorre as fotos de validação,
-quem guarda os checkpoints e quem grava o registro. A infraestrutura os cumpre
+quem treina um lote, quem lê os tiles, quem prepara os lotes adiante, quem
+percorre as fotos de validação, quem guarda os checkpoints e quem grava o
+registro. A infraestrutura os cumpre
 com torch, Pillow e o disco; os testes do serviço, com dublês simples.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Protocol, TypeVar, runtime_checkable
 
 import numpy as np
 
 from ..domain.cabecalho_execucao import RegistroExecucao
 from ..domain.candidatos import Candidato
 from ..domain.estatisticas_epoca import Passo
+
+T = TypeVar("T")
+R = TypeVar("R")
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +65,19 @@ class LeitorTiles(Protocol):
 
     def ler_lote(self, ids: Sequence[str]) -> list[tuple[np.ndarray, np.ndarray]]:
         """Pares (imagem RGB uint8, máscara booleana), na ordem dos ids."""
+        ...
+
+
+@runtime_checkable
+class Antecipador(Protocol):
+    """Aplica uma função a uma sequência, devolvendo os resultados na ordem.
+
+    Pode calcular itens adiante, em paralelo, desde que entregue cada
+    resultado na posição do item de origem (passo 10p, decisão 1).
+    """
+
+    def mapear(self, funcao: Callable[[T], R], itens: Iterable[T]) -> Iterator[R]:
+        """Os resultados de ``funcao`` sobre ``itens``, na ordem dos itens."""
         ...
 
 

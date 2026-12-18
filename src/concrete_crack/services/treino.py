@@ -16,8 +16,9 @@ execução"; repetir o mesmo limite depois de uma queda leva ao mesmo ponto
 """
 
 import dataclasses
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
+from functools import partial
 
 from ..domain import registro_execucao as rx
 from ..domain.cabecalho_execucao import Ambiente, Plano, RegistroExecucao
@@ -28,6 +29,7 @@ from ..domain.tiles_treino import aumentos_do_lote, montar_lote
 from ..domain.validacao_epoca import contagens_por_limiar, resumir_validacao
 from ..ports.segmentador import Segmentador
 from ..ports.treino import (
+    Antecipador,
     ArmazemCheckpoints,
     ExecutorPassos,
     FotosValidacao,
@@ -113,6 +115,14 @@ def conferir_configuracao(config: ConfiguracaoTreino, plano: Plano) -> None:
         )
 
 
+class AntecipadorSequencial:
+    """O antecipador mais simples: um item por vez, sem nada adiante."""
+
+    def mapear(self, funcao: Callable, itens: Iterable) -> Iterator:
+        """Os resultados de ``funcao`` sobre ``itens``, um a um, na ordem."""
+        return map(funcao, itens)
+
+
 @dataclass(frozen=True, slots=True)
 class PortasTreino:
     """Os ports e os relógios que a sessão usa.
@@ -126,6 +136,8 @@ class PortasTreino:
         gravador: O registro.
         relogio: Segundos monotônicos, para as durações.
         agora: Data e hora ISO 8601 com fuso, para o evento de retomada.
+        antecipador: Prepara os lotes, na ordem; o padrão é sequencial, e o
+            Colab usa leitores em paralelo (passo 10p).
     """
 
     executor: ExecutorPassos
@@ -136,6 +148,7 @@ class PortasTreino:
     gravador: GravadorRegistro
     relogio: Callable[[], float]
     agora: Callable[[], str]
+    antecipador: Antecipador = field(default_factory=AntecipadorSequencial)
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +165,33 @@ class ResultadoSessao:
     situacao: str
     registro: RegistroExecucao
     epocas_nesta_sessao: int
+
+
+def preparar_lote(
+    leitor: LeitorTiles,
+    config: ConfiguracaoTreino,
+    seed: int,
+    epoca: int,
+    item: tuple[int, Sequence[str]],
+) -> tuple:
+    """Lê os tiles de um lote, aplica o aumento pela coordenada e monta o lote.
+
+    Pura em relação à ordem: o aumento depende só de (seed, época, lote,
+    posição), e não de quando o lote é preparado (A76). Por isso o
+    antecipador pode preparar lotes adiante, em paralelo, sem mudar um bit.
+    """
+    numero, ids = item
+    aumentos = aumentos_do_lote(
+        seed,
+        epoca,
+        numero,
+        len(ids),
+        config.proposito_aumento,
+        config.orientacoes,
+        config.faixa_brilho,
+        config.faixa_contraste,
+    )
+    return montar_lote(leitor.ler_lote(ids), aumentos)
 
 
 def _iniciar(
@@ -264,18 +304,10 @@ def treinar(
         inicio = portas.relogio()
         passos = []
         etas = (0.0, 0.0)
-        for numero, ids in enumerate(lotes):
-            aumentos = aumentos_do_lote(
-                registro.plano.seed,
-                epoca,
-                numero,
-                len(ids),
-                config.proposito_aumento,
-                config.orientacoes,
-                config.faixa_brilho,
-                config.faixa_contraste,
-            )
-            imagens, mascaras = montar_lote(portas.leitor.ler_lote(ids), aumentos)
+        preparar = partial(
+            preparar_lote, portas.leitor, config, registro.plano.seed, epoca
+        )
+        for imagens, mascaras in portas.antecipador.mapear(preparar, enumerate(lotes)):
             passo, etas = portas.executor.treinar(imagens, mascaras, passo_global)
             passos.append(passo)
             passo_global += 1

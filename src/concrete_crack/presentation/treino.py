@@ -6,7 +6,7 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
         --seed 20261205 --hipotese "..." --variavel "..." --referencia "..."
     python -m concrete_crack.presentation.treino rodar <experiment_id>
         --drive /content/drive/MyDrive/concrete-crack --unidades 199.4
-        [--ate-epoca 2]
+        [--ate-epoca 2] [--leitores 8]
     python -m concrete_crack.presentation.treino abandonar <experiment_id>
         --motivo "..." [--de <cópia do registro no Drive>]
     python -m concrete_crack.presentation.treino sonda
@@ -31,7 +31,9 @@ máquina; contagens exatas; fotos de validação do split; rede montada; e só
 então o serviço de treino. O registro e os checkpoints ficam no Drive, em
 ``<drive>/treinos/<experiment_id>/``. O torch só é importado dentro do
 ``rodar``, para que o resto do módulo rode sem ele. Com ``--ate-epoca N``, a
-sessão para depois do ``last`` da época N, como "pausado" (passo 10c).
+sessão para depois do ``last`` da época N, como "pausado" (passo 10c). Os
+lotes são preparados adiante por ``--leitores`` threads (padrão: os núcleos da
+máquina), sem mudar um bit do resultado (passo 10p).
 
 O ``abandonar`` roda no computador local e encerra um registro planejado como
 "abandonado", com motivo: direto do plano do commit ou, com ``--de``, a partir
@@ -89,6 +91,7 @@ from ..infrastructure.ambiente_treino_json import (
     gravar_ambiente,
     ler_ambiente,
 )
+from ..infrastructure.antecipador import AntecipadorThreads
 from ..infrastructure.arquivos import sha256_do_arquivo
 from ..infrastructure.commit_git import commit_atual
 from ..infrastructure.fotos_validacao import FotosValidacaoBrutas, FotoValidacao
@@ -566,6 +569,7 @@ def rodar(
     drive: Path,
     unidades: float,
     ate_epoca: int | None = None,
+    leitores: int | None = None,
 ) -> ResultadoSessao:
     """Roda uma sessão de treino no Colab, conferindo tudo antes da GPU.
 
@@ -575,6 +579,8 @@ def rodar(
         drive: A pasta do projeto no Drive montado; precisa existir.
         unidades: Saldo de unidades de computação antes desta sessão.
         ate_epoca: A última época desta sessão; None vai até o fim.
+        leitores: Threads da leitura antecipada; None usa os núcleos da
+            máquina.
 
     Returns:
         Como a sessão terminou.
@@ -657,6 +663,7 @@ def rodar(
         gravador=adaptadores.gravador,
         relogio=time.perf_counter,
         agora=_agora,
+        antecipador=AntecipadorThreads(leitores or os.cpu_count() or 1),
     )
     return treinar(registro, ambiente, config, com_fissura, vazios, portas, ate_epoca)
 
@@ -920,6 +927,7 @@ def _executar_rodar(raiz: Path, args: argparse.Namespace) -> ResultadoSessao:
         args.drive.resolve(),
         args.unidades,
         args.ate_epoca,
+        args.leitores,
     )
     andamento = resultado.registro.andamento
     print(f"Situação: {resultado.situacao}; status do registro: {andamento.status}")
@@ -1018,6 +1026,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     rodar_p.add_argument("--drive", type=Path, required=True)
     rodar_p.add_argument("--unidades", type=float, required=True)
     rodar_p.add_argument("--ate-epoca", type=int, default=None)
+    rodar_p.add_argument("--leitores", type=int, default=None)
     abandonar_p = subcomandos.add_parser(
         "abandonar", help="encerra um registro como abandonado, com motivo"
     )
