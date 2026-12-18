@@ -1,0 +1,9 @@
+{
+  "formato": 1,
+  "gpu": "L4",
+  "runtime_colab": "release-colab-external-images_20261027-060057_RC00",
+  "sha256_sondas": {
+    "L4": "fc627088d6bf779af46bcf4670aa06b029c72616dd3d81a098c25adf5b9dc2f0",
+    "T4": "55015e6cca35f27965e2e5448adb7ed2965844cc93a58dc8f11668858e893dc4"
+  }
+}
