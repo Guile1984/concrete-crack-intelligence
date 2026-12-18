@@ -13,6 +13,7 @@ Uso, a partir da raiz do projeto, cada comando numa linha só::
         --drive /content/drive/MyDrive/concrete-crack --unidades 199.4 --taxa 2.17
     python -m concrete_crack.presentation.treino sonda-decidir --saldo 191.72
         [--gravar]
+    python -m concrete_crack.presentation.treino sonda-epocas --saldo 188.58
 
 O ``planejar`` roda no computador local e grava o registro "planejado" em
 ``experiments/<experiment_id>.json``: o plano com a cópia de todos os campos
@@ -52,6 +53,14 @@ digitado e lista o que contraria as regras (passo 10l). Com ``--gravar``, e só
 se nada contrariar as regras, grava ``manifests/ambiente_treino.json`` com a
 GPU escolhida, a runtime das sondas e o SHA-256 de cada uma; daí em diante, o
 ``rodar`` recusa outra GPU ou outra runtime (passo 10l, decisão 4).
+
+O ``sonda-epocas`` roda no computador local e faz a parte 2 da A80 sobre
+arquivos commitados, nunca sobre o Drive: o registro abandonado
+``experiments/sonda_epocas_<gpu>.json`` da GPU do manifesto, a sonda dessa GPU
+(tiles e taxa) e o manifesto do ambiente. Confere que o registro é dessa GPU,
+dessa runtime e das regras de hoje, aplica a divergência, troca a época
+estimada pela medida, refaz o orçamento com o saldo digitado e lista o que
+contraria as regras; não grava nada (passo 10w).
 """
 
 import argparse
@@ -84,7 +93,13 @@ from ..domain.cabecalho_execucao import Ambiente, Plano, RegistroExecucao
 from ..domain.identidade_execucao import IdentidadeExecucao, hash_das_regras
 from ..domain.lotes_treino import lotes_da_epoca
 from ..domain.registro_execucao import Andamento
-from ..domain.sonda import CriteriosSonda, DecisaoSonda, decidir
+from ..domain.sonda import (
+    AvaliacaoEpocas,
+    CriteriosSonda,
+    DecisaoSonda,
+    avaliar_epocas,
+    decidir,
+)
 from ..domain.tiles_treino import ids_do_treino, separar_por_fissura
 from ..infrastructure.ambiente_treino_json import (
     AmbienteTreino,
@@ -904,6 +919,62 @@ def gravar_ambiente_escolhido(raiz: Path, decisao: DecisaoSonda) -> Path:
     return destino
 
 
+def caminho_sonda_epocas(raiz: Path, gpu: str) -> Path:
+    """Devolve ``experiments/sonda_epocas_<gpu>.json``, com a GPU em minúsculas."""
+    return caminho_registro_execucao(raiz, f"sonda_epocas_{gpu.lower()}")
+
+
+def avaliar_sonda_epocas(raiz: Path, saldo: float) -> AvaliacaoEpocas:
+    """Aplica a parte 2 da A80 ao registro abandonado da GPU escolhida.
+
+    Args:
+        raiz: Raiz do projeto.
+        saldo: O saldo de unidades agora, digitado.
+
+    Returns:
+        A avaliação: divergência, época medida e orçamento refeito.
+
+    Raises:
+        FileNotFoundError: Se faltar o manifesto, uma sonda ou o registro.
+        ValueError: Se as sondas não se compararem, se o registro não estiver
+            "abandonado", for de outra GPU, runtime ou regras, tiver menos de
+            2 épocas, ou se o saldo passar do saldo antes da parte 2.
+    """
+    ambiente = ambiente_escolhido(raiz)
+    sondas = ler_sondas(raiz)
+    registro = ler_registro(caminho_sonda_epocas(raiz, ambiente.gpu))
+    if registro.andamento.status != rx.ABANDONADO:
+        raise ValueError(
+            f"O registro da parte 2 está {registro.andamento.status}; encerre-o "
+            "com o abandonar e commite antes de avaliar (passo 10w, decisão 1)."
+        )
+    sessao = registro.ambiente
+    if sessao is None:
+        raise ValueError("O registro da parte 2 não tem ambiente: ele não rodou.")
+    if sessao.gpu != ambiente.gpu or sessao.runtime_colab != ambiente.runtime_colab:
+        raise ValueError(
+            f"A parte 2 rodou na {sessao.gpu} com a runtime {sessao.runtime_colab}, "
+            f"e o manifesto fixou a {ambiente.gpu} com a {ambiente.runtime_colab}."
+        )
+    if registro.plano.hash_regras != hash_das_regras(dataclasses.asdict(REGRAS)):
+        raise ValueError("As regras de hoje não são as do plano da parte 2.")
+    if len(registro.andamento.epocas) < 2:
+        raise ValueError("A parte 2 precisa de pelo menos 2 épocas no registro.")
+    if saldo > sessao.unidades_antes:
+        raise ValueError(
+            f"O saldo {saldo} passa do saldo antes da parte 2 "
+            f"({sessao.unidades_antes})."
+        )
+    sonda = next(s for s in sondas if s.gpu == ambiente.gpu)
+    primeira = min(sondas, key=lambda s: s.inicio)
+    return avaliar_epocas(
+        registro.andamento.epocas,
+        sonda.medicao(),
+        criterios_da_sonda(),
+        primeira.unidades_antes - saldo,
+    )
+
+
 def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
     registro = planejar(
         raiz,
@@ -995,6 +1066,34 @@ def _executar_sonda_decidir(raiz: Path, args: argparse.Namespace) -> None:
         print(f"Ambiente gravado em {destino}; commite-o com a A81.")
 
 
+def _executar_sonda_epocas(raiz: Path, args: argparse.Namespace) -> None:
+    avaliacao = avaliar_sonda_epocas(raiz, args.saldo)
+    perdas = " -> ".join(f"{perda:.4f}" for perda in avaliacao.perdas)
+    print(
+        f"Divergiu: {'sim' if avaliacao.divergiu else 'não'} (perda {perdas}; "
+        f"passos não finitos: {avaliacao.passos_nao_finitos})"
+    )
+    print(
+        f"Época medida: {avaliacao.segundos_epoca:.1f} s; estimada pela sonda: "
+        f"{avaliacao.segundos_epoca_estimada:.1f} s; razão "
+        f"{avaliacao.razao_estimada_medida:.2f}"
+    )
+    print(f"Passo da última época: {avaliacao.segundos_passo:.3f} s")
+    print(f"Unidades do plano: {avaliacao.unidades_plano:.2f}")
+    teto = REGRAS.teto_unidades * REGRAS.fracao_margem_orcamento
+    print(
+        f"Orçamento: {avaliacao.unidades_previstas:.2f} de {teto:.0f} unidades "
+        f"(gasto até aqui: {avaliacao.unidades_gastas:.2f}); "
+        f"{'cabe' if avaliacao.cabe else 'não cabe'}"
+    )
+    if avaliacao.contrariedades:
+        print("Contraria as regras; é preciso um pré-registro antes do S1:")
+        for item in avaliacao.contrariedades:
+            print(f"  - {item}")
+    else:
+        print("Nada contraria as regras.")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Executa um subcomando do treino.
 
@@ -1044,6 +1143,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     decidir_p.add_argument("--saldo", type=float, required=True)
     decidir_p.add_argument("--gravar", action="store_true")
+    epocas_p = subcomandos.add_parser(
+        "sonda-epocas", help="aplica a parte 2 da A80 ao registro abandonado"
+    )
+    epocas_p.add_argument("--saldo", type=float, required=True)
     args = parser.parse_args(argv)
     raiz = args.raiz.resolve()
     try:
@@ -1058,6 +1161,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "sonda-decidir":
             _executar_sonda_decidir(raiz, args)
+            return 0
+        if args.subcomando == "sonda-epocas":
+            _executar_sonda_epocas(raiz, args)
             return 0
         resultado = _executar_rodar(raiz, args)
     except (ValueError, OSError, KeyError, RuntimeError) as erro:

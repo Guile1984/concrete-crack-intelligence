@@ -18,7 +18,9 @@ As medianas servem às comparações; as médias, ao orçamento (passo 10e,
 decisão 2). A previsão conta uma sessão, e portanto uma geração de tiles, por
 treino (passo 10e, decisão 6). ``decidir`` junta tudo: avalia cada GPU,
 escolhe uma e lista o que, na escolhida, contraria as regras (passo 10l,
-decisão 3).
+decisão 3). ``avaliar_epocas`` faz o mesmo com as épocas reais da parte 2:
+divergência, época medida contra a estimada e o orçamento refeito com a época
+medida (passo 10w, decisão 3).
 """
 
 import math
@@ -391,6 +393,112 @@ def decidir(
         gpu=gpu,
         unidades_gastas=unidades_gastas,
         unidades_previstas=escolhida.unidades_plano + unidades_gastas,
+        cabe=cabe,
+        contrariedades=tuple(contrariedades),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class AvaliacaoEpocas:
+    """A parte 2 da A80: as épocas reais e o orçamento refeito (passo 10w).
+
+    Attributes:
+        divergiu: Se houve passo não finito ou a perda da época 2 não caiu.
+        perdas: A perda total de cada época, na ordem.
+        passos_nao_finitos: Os passos não finitos somados nas épocas.
+        segundos_epoca: A época medida: média de treino mais validação.
+        segundos_epoca_estimada: A época que a parte 1 estimou na mesma GPU.
+        razao_estimada_medida: A estimada dividida pela medida.
+        segundos_passo: O treino da última época dividido pelos lotes.
+        unidades_plano: Os treinos do plano com a época medida.
+        unidades_gastas: Unidades já gastas (as duas partes da sonda).
+        unidades_previstas: O plano mais o já gasto.
+        cabe: Se a previsão cabe na margem do teto.
+        contrariedades: O que contraria as regras e exige uma mudança
+            pré-registrada antes do S1; vazio se nada.
+    """
+
+    divergiu: bool
+    perdas: tuple[float, ...]
+    passos_nao_finitos: int
+    segundos_epoca: float
+    segundos_epoca_estimada: float
+    razao_estimada_medida: float
+    segundos_passo: float
+    unidades_plano: float
+    unidades_gastas: float
+    unidades_previstas: float
+    cabe: bool
+    contrariedades: tuple[str, ...]
+
+
+def avaliar_epocas(
+    linhas: Sequence[LinhaEpoca],
+    medicao: MedicaoSonda,
+    criterios: CriteriosSonda,
+    unidades_gastas: float,
+) -> AvaliacaoEpocas:
+    """Aplica a parte 2 da A80 às épocas reais na GPU escolhida.
+
+    A época medida troca a estimada; os tiles e a taxa continuam os da parte 1,
+    que os mediu (passo 10w, decisão 2).
+
+    Args:
+        linhas: As linhas das épocas da parte 2, a partir da época 1.
+        medicao: A parte 1 da sonda na mesma GPU.
+        criterios: Os valores de ``REGRAS`` que a decisão usa.
+        unidades_gastas: Unidades já gastas nas duas partes.
+
+    Raises:
+        ValueError: Com menos de 2 épocas, com épocas sem tempo ou com gasto
+            negativo ou não finito.
+    """
+    if not math.isfinite(unidades_gastas) or unidades_gastas < 0:
+        raise ValueError("O gasto deve ser finito e não negativo.")
+    diverge = divergiu(linhas)
+    segundos_epoca = segundos_medios_epoca(linhas)
+    if segundos_epoca <= 0:
+        raise ValueError("As épocas da parte 2 precisam de tempo positivo.")
+    estimada = avaliar_gpu(
+        medicao,
+        criterios.passos_por_epoca,
+        criterios.n_epocas,
+        criterios.treinos,
+        criterios.ganho_minimo,
+        criterios.fracao_maxima_memoria,
+        criterios.fracao_maxima_leitura,
+    ).segundos_epoca
+    unidades_plano = unidades_do_plano(
+        segundos_epoca,
+        medicao.segundos_tiles,
+        medicao.taxa_unidades_hora,
+        criterios.n_epocas,
+        criterios.treinos,
+    )
+    cabe = cabe_no_orcamento(
+        unidades_plano,
+        unidades_gastas,
+        criterios.teto_unidades,
+        criterios.fracao_margem,
+    )
+    contrariedades = []
+    if diverge:
+        contrariedades.append(
+            "houve passo não finito ou a perda da época 2 não caiu (A80, parte 2)"
+        )
+    if not cabe:
+        contrariedades.append("a previsão passa da margem do teto (A74, A76, A80)")
+    return AvaliacaoEpocas(
+        divergiu=diverge,
+        perdas=tuple(linha.perda_total for linha in linhas),
+        passos_nao_finitos=sum(linha.passos_nao_finitos for linha in linhas),
+        segundos_epoca=segundos_epoca,
+        segundos_epoca_estimada=estimada,
+        razao_estimada_medida=estimada / segundos_epoca,
+        segundos_passo=linhas[-1].segundos_treino / criterios.passos_por_epoca,
+        unidades_plano=unidades_plano,
+        unidades_gastas=unidades_gastas,
+        unidades_previstas=unidades_plano + unidades_gastas,
         cabe=cabe,
         contrariedades=tuple(contrariedades),
     )
