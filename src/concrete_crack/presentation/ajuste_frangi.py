@@ -147,6 +147,40 @@ def montar_registros(
     return resumo_ajuste, linhas
 
 
+def gabarito_e_mapas(
+    raiz: Path, fonte_id: str
+) -> tuple[Callable[[str], np.ndarray], CacheMapasFrangi]:
+    """O leitor do gabarito e o cache dos mapas, como no ajuste da A66.
+
+    Também usado pela análise de erros do S1, que mede o Frangi escolhido foto
+    a foto com os mesmos mapas e o mesmo gabarito (A84, item 2).
+
+    Raises:
+        ValueError: Se o registro do c não for desta divisão.
+    """
+    origem_split = caminho_split(raiz)
+    origem_c = caminho_constante_c(raiz)
+    registro_c = carregar_registro_c(origem_c)
+    if registro_c.sha256_split != sha256_do_arquivo(origem_split):
+        raise ValueError("O registro do c não é desta divisão.")
+    mascara_de = {foto: m for m, foto in parear_fonte(raiz, fonte_id).pares}
+    pasta = pasta_dados_brutos(raiz, fonte_id)
+
+    def ler_gabarito(foto: str) -> np.ndarray:
+        """Lê a máscara da foto e a binariza pela regra da A41."""
+        cinza = ler_cinza(pasta / mascara_de[foto], 1)
+        return marcar_fissura(cinza, REGRAS.limiar_binarizacao)
+
+    mapas = CacheMapasFrangi(
+        pasta,
+        pasta_mapas_frangi(raiz, fonte_id) / sha256_do_arquivo(origem_c)[:12],
+        registro_c,
+        REGRAS.escalas_frangi,
+        REGRAS.beta_frangi,
+    )
+    return ler_gabarito, mapas
+
+
 def _mostrar_progresso(feitas: int, total: int) -> None:
     """Escreve o andamento em stderr a cada foto."""
     print(f"  {feitas}/{total} fotos", file=sys.stderr)
@@ -184,30 +218,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         origem_grupos = caminho_grupos(raiz, args.fonte_id)
         origem_c = caminho_constante_c(raiz)
         divisao = carregar_registro_divisao(origem_split)
-        registro_c = carregar_registro_c(origem_c)
-        if registro_c.sha256_split != sha256_do_arquivo(origem_split):
-            raise ValueError("O registro do c não é desta divisão.")
         grupo_de = {
             foto: grupo[0]
             for grupo in carregar_registro_grupos(origem_grupos).grupos
             for foto in grupo
         }
-        mascara_de = {foto: m for m, foto in parear_fonte(raiz, args.fonte_id).pares}
-        pasta = pasta_dados_brutos(raiz, args.fonte_id)
-
-        def ler_gabarito(foto: str) -> np.ndarray:
-            """Lê a máscara da foto e a binariza pela regra da A41."""
-            cinza = ler_cinza(pasta / mascara_de[foto], 1)
-            return marcar_fissura(cinza, REGRAS.limiar_binarizacao)
-
+        ler_gabarito, mapas = gabarito_e_mapas(raiz, args.fonte_id)
         sha_c = sha256_do_arquivo(origem_c)
-        mapas = CacheMapasFrangi(
-            pasta,
-            pasta_mapas_frangi(raiz, args.fonte_id) / sha_c[:12],
-            registro_c,
-            REGRAS.escalas_frangi,
-            REGRAS.beta_frangi,
-        )
         fotos = sorted(divisao.divisao.validacao)
         resultado, intervalo = ajustar(
             fotos, grupo_de, ler_gabarito, mapas, _mostrar_progresso

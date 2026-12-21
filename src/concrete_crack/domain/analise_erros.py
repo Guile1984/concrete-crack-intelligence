@@ -5,13 +5,16 @@ o Dice e o clDice tirados das contagens já guardadas; uma métrica sem
 definição (por exemplo, a precisão de uma foto em que nada foi previsto) fica
 ``None`` na tabela e conta como 0 na seleção (A84a). A seleção forma os seis
 grupos da A84 (item 3), com empate decidido pelo nome da foto, e devolve a
-união sem repetição, cada foto com os seus grupos de origem.
+união sem repetição, cada foto com os seus grupos de origem. O Frangi da
+comparação é a melhor configuração sem limpeza da grade da A66, a mesma que
+deu a referência da A79 (regra 3).
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from .agregacao import ImagemAvaliada
+from .grade import ConfiguracaoFrangi
 from .metricas import cldice_de_contagens, dice, precisao, recall
 
 PIORES_CLDICE = "piores clDice"
@@ -147,3 +150,38 @@ def selecionar(
         for foto in grupos[grupo]:
             origem.setdefault(foto, []).append(grupo)
     return tuple(FotoSelecionada(foto, tuple(g)) for foto, g in origem.items())
+
+
+def configuracao_sem_limpeza(
+    grade: Sequence[tuple[ConfiguracaoFrangi, float]],
+) -> tuple[int, ConfiguracaoFrangi, float]:
+    """A melhor configuração sem limpeza da grade, com empate na ordem dela.
+
+    Args:
+        grade: Cada configuração com o seu clDice médio, na ordem da grade.
+
+    Returns:
+        A posição na grade, a configuração e o clDice.
+
+    Raises:
+        ValueError: Se nenhuma configuração for sem limpeza.
+    """
+    sem = [(i, c, v) for i, (c, v) in enumerate(grade) if c.tamanho_minimo == 0]
+    if not sem:
+        raise ValueError("A grade não tem configuração sem limpeza.")
+    return max(sem, key=lambda item: (item[2], -item[0]))
+
+
+def perdas_para_o_frangi(
+    rede: Sequence[LinhaFoto], frangi: Sequence[LinhaFoto]
+) -> dict[str, float]:
+    """O clDice do Frangi menos o da rede, por foto (indefinido conta 0).
+
+    Raises:
+        ValueError: Se as duas tabelas não tiverem as mesmas fotos.
+    """
+    do_frangi = {linha.foto: para_selecao(linha.cldice) for linha in frangi}
+    da_rede = {linha.foto: para_selecao(linha.cldice) for linha in rede}
+    if set(do_frangi) != set(da_rede) or len(do_frangi) != len(frangi):
+        raise ValueError("A rede e o Frangi devem ter as mesmas fotos, sem repetição.")
+    return {foto: do_frangi[foto] - da_rede[foto] for foto in da_rede}

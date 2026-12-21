@@ -2,7 +2,8 @@
 
 Puros: rodam na job core. As contagens de brinquedo dão métricas conferidas
 à mão; a seleção usa 7 fotos e grupos de 2, para os empates e a união
-caberem em contas curtas.
+caberem em contas curtas. A escolha do Frangi sem limpeza e as perdas para
+ele usam grades e tabelas de poucas linhas (passo 12c).
 """
 
 import pytest
@@ -19,11 +20,14 @@ from concrete_crack.domain.analise_erros import (
     FotoSelecionada,
     LinhaFoto,
     amplitudes_por_foto,
+    configuracao_sem_limpeza,
     linha_da_foto,
     para_selecao,
+    perdas_para_o_frangi,
     seed_mediana,
     selecionar,
 )
+from concrete_crack.domain.grade import ConfiguracaoFrangi
 from concrete_crack.domain.metricas import Contagens, ContagensEsqueleto
 
 
@@ -139,3 +143,33 @@ def test_selecao_devolve_fotos_selecionadas() -> None:
 def test_fontes_incoerentes_sao_recusadas(tabela, amplitudes, perdas, trecho) -> None:
     with pytest.raises(ValueError, match=trecho):
         selecionar(tabela, amplitudes, perdas, 2)
+
+
+def config(limiar: float, tamanho: int) -> ConfiguracaoFrangi:
+    return ConfiguracaoFrangi((1.0, 2.0), 0.0, limiar, tamanho)
+
+
+def test_melhor_sem_limpeza_com_empate_na_ordem_da_grade() -> None:
+    grade = [
+        (config(0.25, 0), 0.70),
+        (config(0.25, 100), 0.90),
+        (config(0.35, 0), 0.75),
+        (config(0.45, 0), 0.75),
+    ]
+    assert configuracao_sem_limpeza(grade) == (2, config(0.35, 0), 0.75)
+
+
+def test_grade_sem_configuracao_sem_limpeza_e_recusada() -> None:
+    with pytest.raises(ValueError, match="sem limpeza"):
+        configuracao_sem_limpeza([(config(0.25, 100), 0.9)])
+
+
+def test_perdas_para_o_frangi() -> None:
+    rede = [linha("a", 1, 1, 0.9), linha("b", 1, 1, None)]
+    frangi = [linha("b", 1, 1, 0.6), linha("a", 1, 1, 0.8)]
+    assert perdas_para_o_frangi(rede, frangi) == pytest.approx({"a": -0.1, "b": 0.6})
+
+
+def test_perdas_com_fotos_diferentes_sao_recusadas() -> None:
+    with pytest.raises(ValueError, match="mesmas fotos"):
+        perdas_para_o_frangi([linha("a", 1, 1, 1)], [linha("b", 1, 1, 1)])
