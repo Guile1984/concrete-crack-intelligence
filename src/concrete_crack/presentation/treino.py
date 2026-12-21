@@ -1022,6 +1022,22 @@ def pasta_local_do_treino(raiz: Path, experiment_id: str) -> Path:
     return raiz / "data" / "treinos" / experiment_id
 
 
+def pasta_cache_escolha(raiz: Path, experiment_id: str) -> Path:
+    """Devolve ``data/treinos/<experiment_id>/cache_escolha`` (passo 11a)."""
+    return pasta_local_do_treino(raiz, experiment_id) / "cache_escolha"
+
+
+def chave_do_cache() -> dict[str, object]:
+    """O que, além do candidato, define a medida guardada no cache (passo 11c)."""
+    return {
+        "limiares": REGRAS.limiares_frangi,
+        "sobreposicao": REGRAS.sobreposicao_previsao,
+        "metodo_esqueleto": REGRAS.metodo_esqueleto,
+        "lado": REGRAS.lado_tile_nativo,
+        "precisao": "float32",
+    }
+
+
 def parametros_leitura() -> ParametrosLeitura:
     """Os números das regras de leitura da A79, tirados de ``REGRAS``."""
     return ParametrosLeitura(
@@ -1158,14 +1174,9 @@ def escolher(
         guarda = GuardaCheckpoints(pasta / "checkpoints", REGRAS.copias_last)
         fabrica = FabricaCandidatosTorch(guarda, REGRAS)
     shas = {c.epoca: fabrica.sha256(c.epoca) for c in candidatos}
-    chave = {
-        "limiares": REGRAS.limiares_frangi,
-        "sobreposicao": REGRAS.sobreposicao_previsao,
-        "metodo_esqueleto": REGRAS.metodo_esqueleto,
-        "lado": REGRAS.lado_tile_nativo,
-        "precisao": "float32",
-    }
-    cache = CacheEscolhaJson(pasta / "cache_escolha", chave, shas)
+    cache = CacheEscolhaJson(
+        pasta_cache_escolha(raiz, experiment_id), chave_do_cache(), shas
+    )
     medidas = medir_finalistas(
         candidatos,
         fotos_da_escolha(raiz) if fotos is None else fotos,
