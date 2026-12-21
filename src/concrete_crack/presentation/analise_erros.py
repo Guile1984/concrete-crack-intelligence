@@ -7,6 +7,10 @@ Uso, a partir da raiz do projeto, no computador local::
     python -m concrete_crack.presentation.analise_erros selecionar
     python -m concrete_crack.presentation.analise_erros paineis
     python -m concrete_crack.presentation.analise_erros subajuste
+    python -m concrete_crack.presentation.analise_erros julgar
+    python -m concrete_crack.presentation.analise_erros corrigir rgb/217.jpg 1 3
+        --motivo "..."
+    python -m concrete_crack.presentation.analise_erros resultado
 
 O ``tabela`` lê os 3 registros concluídos do S1 e, de cada um, o cache da
 escolha final em ``data/treinos/<experiment_id>/cache_escolha``, conferido
@@ -37,31 +41,48 @@ O ``subajuste`` mede o mesmo vencedor em 69 fotos do treino sorteadas por hash
 (A84, item 5), com o cache retomável em
 ``data/treinos/<experiment_id>/cache_subajuste``, e grava o Dice médio e o
 veredito em ``reports/s1_erros/subajuste.json``.
+
+O ``julgar`` conduz o julgamento por categorias (A84, item 4; A84c): as fotos
+da seleção numa ordem cega, embaralhada por hash, com cópias dos painéis
+numeradas só pela posição cega em ``data/inspecao_s1/cego/``; sem nome de
+foto, grupo ou métrica na tela. Grava cada resposta na hora em
+``reports/s1_erros/julgamento.json``. O ``corrigir`` muda uma resposta já dada,
+com motivo. O ``resultado`` só roda com todas as fotos julgadas e o subajuste
+medido; aplica as regras da A84 (item 6) e grava
+``reports/s1_erros/leitura.json``.
 """
 
 import argparse
 import dataclasses
 import json
+import shutil
 import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
 from ..config.caminhos import caminho_grade_frangi, caminho_split
 from ..config.regras import REGRAS
-from ..config.regras_analise_erros import REGRAS_ERROS
+from ..config.regras_analise_erros import (
+    CATEGORIA_FINA,
+    CATEGORIA_GABARITO,
+    REGRAS_ERROS,
+)
 from ..domain import registro_execucao as rx
 from ..domain.agregacao import ImagemAvaliada
-from ..domain.amostragem import amostrar_por_hash
+from ..domain.amostragem import amostrar_por_hash, embaralhar_por_hash
 from ..domain.analise_erros import (
     FotoSelecionada,
+    LeituraErros,
     LinhaFoto,
     ResultadoSubajuste,
     amplitudes_por_foto,
     configuracao_sem_limpeza,
+    ler_erros,
     linha_da_foto,
     painel_de_erros,
     perdas_para_o_frangi,
@@ -74,14 +95,27 @@ from ..domain.candidatos import Candidato
 from ..domain.escolha_final import avaliar_mapa, medir_candidato
 from ..domain.grade import ConfiguracaoFrangi
 from ..domain.posprocessamento import binarizar
+from ..domain.registro_categorias import RegistroCategorias
+from ..infrastructure.arquivos import sha256_do_arquivo
 from ..infrastructure.cache_escolha_json import CacheEscolhaJson
 from ..infrastructure.imagens import gravar_jpeg
+from ..infrastructure.registro_categorias_json import (
+    gravar_registro_categorias,
+    ler_registro_categorias,
+)
 from ..infrastructure.registro_divisao_json import carregar_registro_divisao
 from ..infrastructure.registro_execucao_json import ler_registro
 from ..ports.escolha_final import FabricaSegmentadores
 from ..ports.mapas_por_escala import MapasPorEscala
 from ..services.ajuste_frangi import avaliar_grade
 from ..services.escolha_final import FotoEscolha, Progresso, avaliar_fotos
+from .inspecao import abrir_imagem
+from .sessao_categorias import (
+    AmbienteCategorias,
+    interpretar,
+    rodar_sessao_categorias,
+    rubrica,
+)
 from .treino import (
     caminho_registro_execucao,
     chave_do_cache,
@@ -604,6 +638,113 @@ def gravar_subajuste(
     destino.write_text(texto, encoding="utf-8", newline="\n")
 
 
+def caminho_julgamento(raiz: Path) -> Path:
+    """Devolve ``reports/s1_erros/julgamento.json``."""
+    return raiz / "reports" / "s1_erros" / "julgamento.json"
+
+
+def caminho_leitura(raiz: Path) -> Path:
+    """Devolve ``reports/s1_erros/leitura.json``."""
+    return raiz / "reports" / "s1_erros" / "leitura.json"
+
+
+def pasta_cega(raiz: Path) -> Path:
+    """Devolve ``data/inspecao_s1/cego``, as cópias dos painéis sem nome."""
+    return pasta_paineis(raiz) / "cego"
+
+
+def registro_do_julgamento(raiz: Path) -> RegistroCategorias:
+    """O julgamento em andamento, ou um novo, na ordem cega da A84c.
+
+    Raises:
+        ValueError: Se o julgamento gravado for de outra seleção.
+    """
+    origem = caminho_selecao(raiz)
+    sha = sha256_do_arquivo(origem)
+    destino = caminho_julgamento(raiz)
+    if destino.exists():
+        registro = ler_registro_categorias(destino)
+        if registro.sha256_selecao != sha:
+            raise ValueError("O julgamento gravado é de outra seleção.")
+        return registro
+    fotos = [f.foto for f in ler_selecao(origem).fotos]
+    return RegistroCategorias(
+        sha256_selecao=sha,
+        categorias_validas=REGRAS_ERROS.categorias,
+        ordem=embaralhar_por_hash(fotos, REGRAS_ERROS.seed_ordem_julgamento),
+    )
+
+
+def preparar_paineis_cegos(raiz: Path, registro: RegistroCategorias) -> list[Path]:
+    """Copia cada painel para ``cego/NN.jpg``, NN a posição cega.
+
+    Raises:
+        FileNotFoundError: Se faltar o painel de alguma foto.
+    """
+    posicao_na_selecao = {
+        f.foto: i for i, f in enumerate(ler_selecao(caminho_selecao(raiz)).fotos, 1)
+    }
+    copias = []
+    for posicao, foto in enumerate(registro.ordem, start=1):
+        origem = pasta_paineis(raiz) / nome_do_painel(posicao_na_selecao[foto], foto)
+        if not origem.exists():
+            raise FileNotFoundError(f"Falta o painel {origem}; rode o paineis.")
+        destino = pasta_cega(raiz) / f"{posicao:02d}.jpg"
+        if not destino.exists():
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(origem, destino)
+        copias.append(destino)
+    return copias
+
+
+def texto_da_rubrica() -> str:
+    """A rubrica com as categorias da A84, numeradas."""
+    r = REGRAS_ERROS
+    return rubrica(
+        r.categorias_fn, r.categorias_fp, r.categorias_largura, r.categorias_outras
+    )
+
+
+def leitura_do_julgamento(raiz: Path) -> LeituraErros:
+    """Aplica as regras da A84 (item 6) ao julgamento completo.
+
+    Raises:
+        ValueError: Se o julgamento não estiver completo ou não for desta
+            seleção, ou se o subajuste for de outro vencedor.
+        FileNotFoundError: Se faltar o julgamento, o subajuste ou uma tabela.
+    """
+    registro = ler_registro_categorias(caminho_julgamento(raiz))
+    if registro.sha256_selecao != sha256_do_arquivo(caminho_selecao(raiz)):
+        raise ValueError("O julgamento é de outra seleção.")
+    if not registro.completo:
+        raise ValueError(f"Faltam {len(registro.pendentes)} fotos por julgar.")
+    selecao = ler_selecao(caminho_selecao(raiz))
+    subajuste = json.loads(caminho_subajuste(raiz).read_text(encoding="utf-8"))
+    if (subajuste["experiment_id"], subajuste["epoca"]) != (
+        selecao.experiment_id,
+        selecao.epoca,
+    ):
+        raise ValueError("O subajuste não é do vencedor da seleção.")
+    mediana = next(
+        t
+        for t in ler_tabela_rede(caminho_tabela_rede(raiz))
+        if t.experiment_id == selecao.experiment_id
+    )
+    r = REGRAS_ERROS
+    return ler_erros(
+        selecao.fotos,
+        {foto: registro.categorias_de(foto) for foto in registro.ordem},
+        mediana.no_limiar_s1,
+        subajuste["subajuste"],
+        r.categorias,
+        CATEGORIA_FINA,
+        [c for c in r.categorias_fp if c != CATEGORIA_GABARITO],
+        CATEGORIA_GABARITO,
+        r.fotos_minimas_categoria,
+        r.margem_recall,
+    )
+
+
 def _executar_tabela(raiz: Path) -> None:
     tabelas = tabelas_da_rede(raiz)
     destino = caminho_tabela_rede(raiz)
@@ -683,6 +824,67 @@ def _executar_subajuste(raiz: Path) -> None:
     print(f"Gravado em {destino}.")
 
 
+def _agora_local() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _executar_julgar(raiz: Path) -> None:
+    registro = registro_do_julgamento(raiz)
+    copias = preparar_paineis_cegos(raiz, registro)
+    destino = caminho_julgamento(raiz)
+    gravar_registro_categorias(registro, destino)
+    ambiente = AmbienteCategorias(
+        ler=input,
+        escrever=print,
+        abrir=abrir_imagem,
+        agora=_agora_local,
+        gravar=lambda r: gravar_registro_categorias(r, destino),
+    )
+    rodar_sessao_categorias(
+        registro, lambda posicao: copias[posicao - 1], texto_da_rubrica(), ambiente
+    )
+
+
+def _executar_corrigir(raiz: Path, args: argparse.Namespace) -> None:
+    registro = registro_do_julgamento(raiz)
+    validas = registro.categorias_validas
+    categorias = interpretar(" ".join(args.numeros), validas)
+    registro = registro.corrigir(
+        args.foto, categorias, args.motivo, _agora_local(), args.observacao
+    )
+    gravar_registro_categorias(registro, caminho_julgamento(raiz))
+    print(f"{args.foto}: {'; '.join(registro.categorias_de(args.foto))}")
+
+
+def _executar_resultado(raiz: Path) -> None:
+    leitura = leitura_do_julgamento(raiz)
+    destino = caminho_leitura(raiz)
+    destino.write_text(
+        json.dumps(dataclasses.asdict(leitura), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    print("Contagem por categoria (20 fotos):")
+    for categoria, n in leitura.contagem.items():
+        print(f"  {n:2d}  {categoria}")
+
+    def entra(valor: bool) -> str:
+        return "entra" if valor else "não entra"
+
+    print(
+        f"Peso maior da classe fissura: {entra(leitura.peso_classe_entra)}"
+        f" (fissura fina em {leitura.fina_no_menor_recall} das 5 de menor recall; "
+        f"recall delas {leitura.recall_grupo:.4f} contra {leitura.recall_geral:.4f} "
+        f"- {REGRAS_ERROS.margem_recall})"
+    )
+    print(f"ResNet-34: {entra(leitura.resnet34_entra)} (subajuste)")
+    print("Resolução: entra (sempre)")
+    achados = "; ".join(leitura.achados_fp) if leitura.achados_fp else "nenhum"
+    print(f"Achados de FP (sem experimento): {achados}")
+    print(f"Possível erro do gabarito: {leitura.erro_do_gabarito} fotos (A56)")
+    print(f"Gravado em {destino}.")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Ponto de entrada da linha de comando."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -693,6 +895,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     subcomandos.add_parser("selecionar", help="os seis grupos da A84")
     subcomandos.add_parser("paineis", help="os painéis das fotos da seleção")
     subcomandos.add_parser("subajuste", help="o teste de subajuste da A84")
+    subcomandos.add_parser("julgar", help="o julgamento cego por categorias")
+    corrigir_p = subcomandos.add_parser("corrigir", help="muda uma resposta dada")
+    corrigir_p.add_argument("foto")
+    corrigir_p.add_argument("numeros", nargs="+")
+    corrigir_p.add_argument("--motivo", required=True)
+    corrigir_p.add_argument("--observacao")
+    subcomandos.add_parser("resultado", help="as regras de leitura da A84")
     args = parser.parse_args(argv)
     try:
         if args.subcomando == "tabela":
@@ -709,6 +918,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "subajuste":
             _executar_subajuste(args.raiz.resolve())
+            return 0
+        if args.subcomando == "julgar":
+            _executar_julgar(args.raiz.resolve())
+            return 0
+        if args.subcomando == "corrigir":
+            _executar_corrigir(args.raiz.resolve(), args)
+            return 0
+        if args.subcomando == "resultado":
+            _executar_resultado(args.raiz.resolve())
             return 0
     except (OSError, ValueError, KeyError) as erro:
         print(f"Erro: {erro}", file=sys.stderr)

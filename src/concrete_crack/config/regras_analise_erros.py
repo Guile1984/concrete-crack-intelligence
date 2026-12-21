@@ -11,8 +11,11 @@ Alterar qualquer valor exige editar o teste de trava
 
 from dataclasses import dataclass
 
+CATEGORIA_FINA = "fissura fina"
+CATEGORIA_GABARITO = "possível erro do gabarito"
+
 CATEGORIAS_FN = (
-    "fissura fina",
+    CATEGORIA_FINA,
     "baixo contraste",
     "trecho interrompido",
     "junto à borda da foto",
@@ -22,7 +25,7 @@ CATEGORIAS_FP = (
     "mancha, umidade ou eflorescência",
     "textura, agregado ou poro",
     "sombra ou iluminação",
-    "possível erro do gabarito",
+    CATEGORIA_GABARITO,
 )
 CATEGORIAS_LARGURA = ("previsão mais larga", "previsão mais fina")
 CATEGORIAS_OUTRAS = ("sem erro relevante", "outro")
@@ -46,6 +49,7 @@ class RegrasAnaliseErros:
         categorias_fp: Categorias de falso positivo.
         categorias_largura: Categorias de largura (R16).
         categorias_outras: Sem erro relevante e outro.
+        seed_ordem_julgamento: Semente da ordem cega do julgamento (A84c).
     """
 
     tamanho_grupo: int = 5
@@ -58,6 +62,7 @@ class RegrasAnaliseErros:
     categorias_fp: tuple[str, ...] = CATEGORIAS_FP
     categorias_largura: tuple[str, ...] = CATEGORIAS_LARGURA
     categorias_outras: tuple[str, ...] = CATEGORIAS_OUTRAS
+    seed_ordem_julgamento: int = 20261221
 
     def __post_init__(self) -> None:
         """Recusa valores incoerentes entre si."""

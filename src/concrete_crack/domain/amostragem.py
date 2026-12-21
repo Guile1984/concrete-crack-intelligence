@@ -41,3 +41,17 @@ def amostrar_por_hash(nomes: Sequence[str], n: int, seed: int) -> tuple[str, ...
         raise ValueError(f"n={n} fora do intervalo de 0 a {len(nomes)}.")
     ordenados = sorted(nomes, key=lambda nome: _chave(seed, nome))
     return tuple(sorted(ordenados[:n]))
+
+
+def embaralhar_por_hash(nomes: Sequence[str], seed: int) -> tuple[str, ...]:
+    """Todos os nomes na ordem do hash de ``seed:nome``, a mesma do sorteio.
+
+    Usado para a ordem cega do julgamento da análise de erros (A84c): a ordem
+    não depende da ordem de entrada, e quem julga não a reconstrói.
+
+    Raises:
+        ValueError: Se houver nomes repetidos.
+    """
+    if len(set(nomes)) != len(nomes):
+        raise ValueError("Há nomes repetidos na lista a embaralhar.")
+    return tuple(sorted(nomes, key=lambda nome: _chave(seed, nome)))

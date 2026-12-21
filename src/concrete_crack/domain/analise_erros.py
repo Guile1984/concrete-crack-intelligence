@@ -276,3 +276,96 @@ def resumir_subajuste(
         dice_minimo=dice_minimo,
         subajuste=resumo.dice.valor < dice_minimo,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class LeituraErros:
+    """As regras da A84 (item 6) aplicadas ao julgamento.
+
+    Attributes:
+        contagem: Fotos com cada categoria, nas fotos julgadas.
+        fina_no_menor_recall: Fotos do grupo de menor recall com a categoria
+            de fissura fina.
+        recall_grupo: Recall médio das fotos do grupo de menor recall.
+        recall_geral: Recall médio por foto da seed mediana.
+        peso_classe_entra: Se o peso maior da classe fissura entra.
+        resnet34_entra: Se o encoder ResNet-34 entra (subajuste).
+        achados_fp: Categorias de FP em pelo menos o mínimo de fotos do grupo
+            de menor precisão; achados, sem experimento.
+        erro_do_gabarito: Fotos com "possível erro do gabarito".
+    """
+
+    contagem: dict[str, int]
+    fina_no_menor_recall: int
+    recall_grupo: float
+    recall_geral: float
+    peso_classe_entra: bool
+    resnet34_entra: bool
+    achados_fp: tuple[str, ...]
+    erro_do_gabarito: int
+
+
+def ler_erros(
+    selecionadas: Sequence[FotoSelecionada],
+    categorias_de: Mapping[str, tuple[str, ...]],
+    linhas: Sequence[LinhaFoto],
+    subajuste: bool,
+    categorias: Sequence[str],
+    categoria_fina: str,
+    categorias_fp: Sequence[str],
+    categoria_gabarito: str,
+    minimo_fotos: int,
+    margem_recall: float,
+) -> LeituraErros:
+    """Aplica as regras de leitura da A84 (item 6) ao julgamento completo.
+
+    Args:
+        selecionadas: As fotos da seleção, com os grupos de origem.
+        categorias_de: As categorias julgadas de cada foto da seleção.
+        linhas: A tabela da seed mediana no limiar do S1, todas as fotos.
+        subajuste: O resultado do teste de subajuste (A84, item 5).
+        categorias: Todas as categorias, na ordem da rubrica.
+        categoria_fina: A categoria "fissura fina".
+        categorias_fp: As categorias de FP.
+        categoria_gabarito: A categoria "possível erro do gabarito".
+        minimo_fotos: Fotos de um grupo para uma categoria contar.
+        margem_recall: Quanto o recall do grupo tem de ficar abaixo do geral.
+
+    Raises:
+        ValueError: Se faltar o julgamento de alguma foto da seleção, ou se
+            uma foto do grupo de menor recall não estiver na tabela.
+    """
+    faltam = [f.foto for f in selecionadas if f.foto not in categorias_de]
+    if faltam:
+        raise ValueError(f"Fotos sem julgamento: {', '.join(faltam)}.")
+    recall_de = {linha.foto: linha.recall for linha in linhas}
+    menor_recall = [f.foto for f in selecionadas if MENOR_RECALL in f.grupos]
+    menor_precisao = [f.foto for f in selecionadas if MENOR_PRECISAO in f.grupos]
+    if any(foto not in recall_de for foto in menor_recall):
+        raise ValueError("Há foto do grupo de menor recall fora da tabela.")
+    contagem = {
+        c: sum(1 for f in selecionadas if c in categorias_de[f.foto])
+        for c in categorias
+    }
+    fina = sum(1 for foto in menor_recall if categoria_fina in categorias_de[foto])
+    recall_grupo = sum(para_selecao(recall_de[f]) for f in menor_recall) / len(
+        menor_recall
+    )
+    definidos = [r for r in recall_de.values() if r is not None]
+    recall_geral = sum(definidos) / len(definidos)
+    peso = fina >= minimo_fotos and recall_grupo < recall_geral - margem_recall
+    achados = tuple(
+        c
+        for c in categorias_fp
+        if sum(1 for foto in menor_precisao if c in categorias_de[foto]) >= minimo_fotos
+    )
+    return LeituraErros(
+        contagem=contagem,
+        fina_no_menor_recall=fina,
+        recall_grupo=recall_grupo,
+        recall_geral=recall_geral,
+        peso_classe_entra=peso,
+        resnet34_entra=subajuste,
+        achados_fp=achados,
+        erro_do_gabarito=contagem.get(categoria_gabarito, 0),
+    )

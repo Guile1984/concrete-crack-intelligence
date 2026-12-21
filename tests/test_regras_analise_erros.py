@@ -1,4 +1,4 @@
-"""Trava dos valores pré-registrados da 3e (A84, A84a).
+"""Trava dos valores pré-registrados da 3e (A84, A84a, A84c).
 
 Puros: rodam na job core. Mudar um valor aqui exige uma decisão datada no
 NOTES.md, como nas regras do projeto.
@@ -22,6 +22,7 @@ def test_valores_da_a84() -> None:
     assert r.dice_minimo_treino == 0.90
     assert r.fotos_minimas_categoria == 3
     assert r.margem_recall == 0.05
+    assert r.seed_ordem_julgamento == 20261221
 
 
 def test_categorias_da_a84_na_ordem() -> None:
