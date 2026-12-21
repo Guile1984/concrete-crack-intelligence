@@ -1,0 +1,24 @@
+{
+  "contagem": {
+    "fissura fina": 0,
+    "baixo contraste": 0,
+    "trecho interrompido": 0,
+    "junto à borda da foto": 0,
+    "junta, aresta ou borda de forma": 0,
+    "mancha, umidade ou eflorescência": 0,
+    "textura, agregado ou poro": 0,
+    "sombra ou iluminação": 0,
+    "possível erro do gabarito": 1,
+    "previsão mais larga": 0,
+    "previsão mais fina": 0,
+    "sem erro relevante": 17,
+    "outro": 3
+  },
+  "fina_no_menor_recall": 0,
+  "recall_grupo": 0.6560404985339764,
+  "recall_geral": 0.9038227603888587,
+  "peso_classe_entra": false,
+  "resnet34_entra": false,
+  "achados_fp": [],
+  "erro_do_gabarito": 1
+}

@@ -1,0 +1,205 @@
+{
+  "formato": 1,
+  "sha256_selecao": "894e63cd6db90dc78c8986e69027cf2af7291eae054111a95fc5ce7caca4fe29",
+  "categorias_validas": [
+    "fissura fina",
+    "baixo contraste",
+    "trecho interrompido",
+    "junto à borda da foto",
+    "junta, aresta ou borda de forma",
+    "mancha, umidade ou eflorescência",
+    "textura, agregado ou poro",
+    "sombra ou iluminação",
+    "possível erro do gabarito",
+    "previsão mais larga",
+    "previsão mais fina",
+    "sem erro relevante",
+    "outro"
+  ],
+  "ordem": [
+    "rgb/439.JPG",
+    "rgb/114.jpg",
+    "rgb/358.JPG",
+    "rgb/124.jpg",
+    "rgb/217.jpg",
+    "rgb/001.jpg",
+    "rgb/070.jpg",
+    "rgb/479.JPG",
+    "rgb/546.JPG",
+    "rgb/374.JPG",
+    "rgb/168.jpg",
+    "rgb/274.jpg",
+    "rgb/493.JPG",
+    "rgb/170.jpg",
+    "rgb/216.jpg",
+    "rgb/185.jpg",
+    "rgb/191.jpg",
+    "rgb/054.jpg",
+    "rgb/143.jpg",
+    "rgb/213.jpg"
+  ],
+  "julgamentos": [
+    {
+      "foto": "rgb/439.JPG",
+      "categorias": [
+        "outro"
+      ],
+      "registrado_em": "2026-12-21T18:19:03-03:00",
+      "observacao": "Comparando as imagens em toda a fissura o verde pravalece de forma coerente, apenas alguns detalhes: 2 linhas vermelhas smarcadas sobre manchas e 1 linha vermelha em uma fissura quase imperceptível, como se estivesse começando a fissurar, somente sendo percebido com um zoom muitoforte. Temos também uma pequena mancha azul que fica no \"meio\" de duas linhas de fissura que estão parelelas."
+    },
+    {
+      "foto": "rgb/114.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:22:10-03:00",
+      "observacao": "Algumas bordas vermelhas exatamente sobre a fissura, não demonstrando erro."
+    },
+    {
+      "foto": "rgb/358.JPG",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:26:52-03:00",
+      "observacao": "pequenas manchas/traços vermelhos em pontos específicos muito próximos das fissuras, o que não considero um erro se fosse uma avaliação real."
+    },
+    {
+      "foto": "rgb/124.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:28:53-03:00",
+      "observacao": "mancha azul marcada corretamente para separar duas fissuras paralelas."
+    },
+    {
+      "foto": "rgb/217.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:32:57-03:00",
+      "observacao": "mancha azul marcada corretamente para separar duas fissuras paralelas, traços vermelhos em fissuras verdadeiras e bem finas, sumonstrando que capturou bem detalhes que muitas pessoas talvez nem considerassem como fissura \"ainda\"."
+    },
+    {
+      "foto": "rgb/001.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:34:56-03:00",
+      "observacao": "azul e vermelho destacados nos locais corretos"
+    },
+    {
+      "foto": "rgb/070.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:35:45-03:00",
+      "observacao": "mancha azul seprando corretamente o espaço entre duas linhas de fissura que estão paralelas"
+    },
+    {
+      "foto": "rgb/479.JPG",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:37:53-03:00",
+      "observacao": "traçados em vermelho destacando fissuras muito finas que são possíveis de visualizar com clareza dando zoom, mostrando que reconhece bem até traçados bem finos."
+    },
+    {
+      "foto": "rgb/546.JPG",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:40:16-03:00",
+      "observacao": "pequena mancha vermelha entre duas fissuras parelelas muito próximas, nada que \"estrague\" o resultado geral."
+    },
+    {
+      "foto": "rgb/374.JPG",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:42:07-03:00",
+      "observacao": "mancha azul no local correto, traços vermelhos capturados em fissuras bem finas visualmente corretas"
+    },
+    {
+      "foto": "rgb/168.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:42:24-03:00",
+      "observacao": ""
+    },
+    {
+      "foto": "rgb/274.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:42:37-03:00",
+      "observacao": ""
+    },
+    {
+      "foto": "rgb/493.JPG",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:43:09-03:00",
+      "observacao": "traços vermelhos capturados nos locais de forma correta"
+    },
+    {
+      "foto": "rgb/170.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:44:00-03:00",
+      "observacao": "traços vermelhos conseguiram capturar fissuras muito finas de forma correta"
+    },
+    {
+      "foto": "rgb/216.jpg",
+      "categorias": [
+        "possível erro do gabarito",
+        "outro"
+      ],
+      "registrado_em": "2026-12-21T18:46:29-03:00",
+      "observacao": "uma ramificação de fissura que deveria ter mais traços vermelhos, porém está com mais azul"
+    },
+    {
+      "foto": "rgb/185.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:46:39-03:00",
+      "observacao": ""
+    },
+    {
+      "foto": "rgb/191.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:46:51-03:00",
+      "observacao": ""
+    },
+    {
+      "foto": "rgb/054.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:48:10-03:00",
+      "observacao": "traçados vermelhos marcados em fissuras bem finas, mostrando que conseguiu capturar bem os detalhes."
+    },
+    {
+      "foto": "rgb/143.jpg",
+      "categorias": [
+        "outro"
+      ],
+      "registrado_em": "2026-12-21T18:50:45-03:00",
+      "observacao": "parte da fissura capturada e marcada em vermelho, na minha opnião não prejudica o resultado, visto que parte da fissura foi reconhecida."
+    },
+    {
+      "foto": "rgb/213.jpg",
+      "categorias": [
+        "sem erro relevante"
+      ],
+      "registrado_em": "2026-12-21T18:51:35-03:00",
+      "observacao": "mancha azul em local correto e traços vermelhos caputaram os detalhes das fissuras."
+    }
+  ],
+  "correcoes": []
+}
