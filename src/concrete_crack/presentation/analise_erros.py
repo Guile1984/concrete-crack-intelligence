@@ -5,6 +5,8 @@ Uso, a partir da raiz do projeto, no computador local::
     python -m concrete_crack.presentation.analise_erros tabela
     python -m concrete_crack.presentation.analise_erros frangi
     python -m concrete_crack.presentation.analise_erros selecionar
+    python -m concrete_crack.presentation.analise_erros paineis
+    python -m concrete_crack.presentation.analise_erros subajuste
 
 O ``tabela`` lê os 3 registros concluídos do S1 e, de cada um, o cache da
 escolha final em ``data/treinos/<experiment_id>/cache_escolha``, conferido
@@ -23,12 +25,25 @@ do clDice por foto tem de reproduzir a da grade, ou o comando recusa.
 O ``selecionar`` lê as duas tabelas, escolhe a seed mediana pelo clDice final
 e forma os seis grupos da A84 (item 3) no limiar do S1, com a A84a; grava
 ``reports/s1_erros/selecao.json`` e lista as fotos com os seus grupos.
+
+O ``paineis`` prevê de novo, na CPU, só as fotos da seleção, com o vencedor da
+seed mediana; confere que as contagens de cada foto reproduzem as do cache da
+escolha final (A84b, decisão 3 do passo 12d) e grava, em
+``data/inspecao_s1/``, fora do Git, um painel JPEG em resolução nativa por
+foto (foto pura e foto com VP verde, FP vermelho e FN azul). Um painel já
+gravado não é refeito.
+
+O ``subajuste`` mede o mesmo vencedor em 69 fotos do treino sorteadas por hash
+(A84, item 5), com o cache retomável em
+``data/treinos/<experiment_id>/cache_subajuste``, e grava o Dice médio e o
+veredito em ``reports/s1_erros/subajuste.json``.
 """
 
 import argparse
 import dataclasses
 import json
 import sys
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -38,26 +53,47 @@ import numpy as np
 from ..config.caminhos import caminho_grade_frangi, caminho_split
 from ..config.regras import REGRAS
 from ..config.regras_analise_erros import REGRAS_ERROS
+from ..domain import registro_execucao as rx
 from ..domain.agregacao import ImagemAvaliada
+from ..domain.amostragem import amostrar_por_hash
 from ..domain.analise_erros import (
     FotoSelecionada,
     LinhaFoto,
+    ResultadoSubajuste,
     amplitudes_por_foto,
     configuracao_sem_limpeza,
     linha_da_foto,
+    painel_de_erros,
     perdas_para_o_frangi,
+    resumir_subajuste,
     seed_mediana,
     selecionar,
 )
 from ..domain.cabecalho_execucao import RegistroExecucao
 from ..domain.candidatos import Candidato
-from ..domain.escolha_final import medir_candidato
+from ..domain.escolha_final import avaliar_mapa, medir_candidato
 from ..domain.grade import ConfiguracaoFrangi
+from ..domain.posprocessamento import binarizar
 from ..infrastructure.cache_escolha_json import CacheEscolhaJson
+from ..infrastructure.imagens import gravar_jpeg
 from ..infrastructure.registro_divisao_json import carregar_registro_divisao
+from ..infrastructure.registro_execucao_json import ler_registro
+from ..ports.escolha_final import FabricaSegmentadores
 from ..ports.mapas_por_escala import MapasPorEscala
 from ..services.ajuste_frangi import avaliar_grade
-from .treino import chave_do_cache, cldice_final, ler_s1, pasta_cache_escolha
+from ..services.escolha_final import FotoEscolha, Progresso, avaliar_fotos
+from .treino import (
+    caminho_registro_execucao,
+    chave_do_cache,
+    cldice_final,
+    fotos_para_medir,
+    ler_s1,
+    pasta_cache_escolha,
+    pasta_local_do_treino,
+)
+
+LARGURA_SEPARADOR = 40
+QUALIDADE_JPEG = 95
 
 FORMATO_TABELA = 1
 
@@ -381,6 +417,193 @@ def ler_selecao(caminho: Path) -> Selecao:
     )
 
 
+def pasta_paineis(raiz: Path) -> Path:
+    """Devolve ``data/inspecao_s1``, fora do Git (A84b)."""
+    return raiz / "data" / "inspecao_s1"
+
+
+def nome_do_painel(posicao: int, foto: str) -> str:
+    """O arquivo do painel: a posição na seleção e a foto, sem barras."""
+    return f"{posicao:02d}_{foto.replace('/', '__')}.jpg"
+
+
+def caminho_subajuste(raiz: Path) -> Path:
+    """Devolve ``reports/s1_erros/subajuste.json``."""
+    return raiz / "reports" / "s1_erros" / "subajuste.json"
+
+
+@dataclass(frozen=True, slots=True)
+class Vencedor:
+    """O vencedor da seed mediana, como a seleção o registrou."""
+
+    experiment_id: str
+    candidato: Candidato
+    limiar: float
+    shas: dict[int, str]
+
+
+def vencedor_da_selecao(raiz: Path, selecao: Selecao) -> Vencedor:
+    """Lê o registro da seed da seleção e confere que bate com ela.
+
+    Raises:
+        ValueError: Se o registro não estiver concluído ou o vencedor e o
+            limiar não forem os da seleção.
+    """
+    registro = ler_registro(caminho_registro_execucao(raiz, selecao.experiment_id))
+    resultado = registro.resultado
+    if registro.andamento.status != rx.CONCLUIDO or resultado is None:
+        raise ValueError(f"O registro {selecao.experiment_id} não está concluído.")
+    if (resultado.melhor_epoca, resultado.limiar) != (selecao.epoca, selecao.limiar):
+        raise ValueError("O vencedor do registro não é o da seleção.")
+    candidato = next(
+        f.candidato for f in resultado.finalistas if f.candidato.epoca == selecao.epoca
+    )
+    shas = {
+        _epoca_do_arquivo(nome): sha
+        for nome, sha in resultado.hashes_checkpoints.items()
+    }
+    return Vencedor(selecao.experiment_id, candidato, resultado.limiar, shas)
+
+
+def _fabrica_na_cpu(raiz: Path, experiment_id: str) -> FabricaSegmentadores:
+    from ..infrastructure.checkpoints import GuardaCheckpoints
+    from ..infrastructure.escolha_torch import FabricaCandidatosTorch
+
+    pasta = pasta_local_do_treino(raiz, experiment_id) / "checkpoints"
+    return FabricaCandidatosTorch(GuardaCheckpoints(pasta, REGRAS.copias_last), REGRAS)
+
+
+def gerar_paineis(
+    raiz: Path,
+    fabrica: FabricaSegmentadores | None = None,
+    fotos: Sequence[FotoEscolha] | None = None,
+    mostrar: Callable[[str], None] | None = None,
+) -> list[Path]:
+    """Os painéis das fotos da seleção, conferidos contra o cache.
+
+    Args:
+        raiz: Raiz do projeto.
+        fabrica: A fábrica dos segmentadores; None usa a U-Net na CPU.
+        fotos: As fotos (nome e leitura); None lê as da seleção do disco.
+        mostrar: Chamado com uma linha por painel.
+
+    Returns:
+        Os caminhos dos painéis, na ordem da seleção.
+
+    Raises:
+        ValueError: Se a previsão nova de uma foto não reproduzir o cache.
+        FileNotFoundError: Se faltar a avaliação de uma foto no cache.
+    """
+    selecao = ler_selecao(caminho_selecao(raiz))
+    vencedor = vencedor_da_selecao(raiz, selecao)
+    nomes = [f.foto for f in selecao.fotos]
+    carregar = dict(fotos_para_medir(raiz, nomes) if fotos is None else fotos)
+    cache = CacheEscolhaJson(
+        pasta_cache_escolha(raiz, vencedor.experiment_id),
+        chave_do_cache(),
+        vencedor.shas,
+    )
+    if fabrica is None:
+        fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
+    segmentador = None
+    caminhos = []
+    for posicao, foto in enumerate(nomes, start=1):
+        destino = pasta_paineis(raiz) / nome_do_painel(posicao, foto)
+        caminhos.append(destino)
+        if destino.exists():
+            if mostrar is not None:
+                mostrar(f"  {posicao:2d}. {foto}: já existe")
+            continue
+        guardadas = cache.ler(vencedor.candidato.epoca, foto)
+        if guardadas is None:
+            raise FileNotFoundError(f"Falta no cache a foto {foto}.")
+        if segmentador is None:
+            segmentador = fabrica.segmentador(vencedor.candidato)
+        inicio = time.perf_counter()
+        imagem, gabarito = carregar[foto]()
+        mapa = segmentador.mapear(imagem)
+        refeitas = avaliar_mapa(
+            foto, mapa, gabarito, REGRAS.limiares_frangi, REGRAS.metodo_esqueleto
+        )
+        if refeitas != guardadas:
+            raise ValueError(
+                f"A previsão nova da foto {foto} não reproduz o cache da escolha "
+                "final; nenhum painel dela foi gravado."
+            )
+        previsao = binarizar(mapa, vencedor.limiar)
+        painel = painel_de_erros(imagem, previsao, gabarito, LARGURA_SEPARADOR)
+        gravar_jpeg(destino, painel, QUALIDADE_JPEG)
+        if mostrar is not None:
+            segundos = time.perf_counter() - inicio
+            mostrar(f"  {posicao:2d}. {foto}: conferida e gravada ({segundos:.1f} s)")
+    return caminhos
+
+
+def medir_subajuste(
+    raiz: Path,
+    fabrica: FabricaSegmentadores | None = None,
+    fotos: Sequence[FotoEscolha] | None = None,
+    progresso: Progresso | None = None,
+) -> tuple[ResultadoSubajuste, list[str], Vencedor]:
+    """O teste de subajuste da A84 (item 5), com o cache retomável.
+
+    Returns:
+        O resultado, as fotos do treino medidas e o vencedor.
+    """
+    selecao = ler_selecao(caminho_selecao(raiz))
+    vencedor = vencedor_da_selecao(raiz, selecao)
+    if fotos is None:
+        treino = carregar_registro_divisao(caminho_split(raiz)).divisao.treino
+        nomes = list(
+            amostrar_por_hash(
+                treino, REGRAS_ERROS.n_fotos_treino, REGRAS_ERROS.seed_amostra_treino
+            )
+        )
+        fotos = fotos_para_medir(raiz, nomes)
+    if fabrica is None:
+        fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
+    cache = CacheEscolhaJson(
+        pasta_local_do_treino(raiz, vencedor.experiment_id) / "cache_subajuste",
+        chave_do_cache(),
+        vencedor.shas,
+    )
+    avaliadas = avaliar_fotos(
+        vencedor.candidato,
+        fotos,
+        fabrica,
+        cache,
+        REGRAS.limiares_frangi,
+        REGRAS.metodo_esqueleto,
+        progresso,
+    )
+    i = REGRAS.limiares_frangi.index(vencedor.limiar)
+    resultado = resumir_subajuste(
+        [a[i] for a in avaliadas], REGRAS_ERROS.dice_minimo_treino
+    )
+    return resultado, [foto for foto, _ in fotos], vencedor
+
+
+def gravar_subajuste(
+    resultado: ResultadoSubajuste,
+    fotos: Sequence[str],
+    vencedor: Vencedor,
+    destino: Path,
+) -> None:
+    """Grava o teste de subajuste em JSON."""
+    dados = {
+        "formato": FORMATO_TABELA,
+        "experiment_id": vencedor.experiment_id,
+        "epoca": vencedor.candidato.epoca,
+        "limiar": vencedor.limiar,
+        "seed_amostra": REGRAS_ERROS.seed_amostra_treino,
+        "fotos": list(fotos),
+        **dataclasses.asdict(resultado),
+    }
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    texto = json.dumps(dados, ensure_ascii=False, indent=2) + "\n"
+    destino.write_text(texto, encoding="utf-8", newline="\n")
+
+
 def _executar_tabela(raiz: Path) -> None:
     tabelas = tabelas_da_rede(raiz)
     destino = caminho_tabela_rede(raiz)
@@ -436,6 +659,30 @@ def _executar_selecionar(raiz: Path) -> None:
     print(f"Seleção gravada em {destino}; {len(selecao.fotos)} fotos.")
 
 
+def _executar_paineis(raiz: Path) -> None:
+    caminhos = gerar_paineis(raiz, mostrar=print)
+    print(f"{len(caminhos)} painéis em {pasta_paineis(raiz)}.")
+
+
+def _mostrar_foto_treino(epoca: int, feitas: int, total: int, do_cache: bool) -> None:
+    origem = "cache" if do_cache else "medida"
+    print(f"  treino: {feitas}/{total} fotos ({origem})", flush=True)
+
+
+def _executar_subajuste(raiz: Path) -> None:
+    resultado, fotos, vencedor = medir_subajuste(raiz, progresso=_mostrar_foto_treino)
+    destino = caminho_subajuste(raiz)
+    gravar_subajuste(resultado, fotos, vencedor, destino)
+    print(
+        f"{vencedor.experiment_id} (e{vencedor.candidato.epoca:02d}), limiar "
+        f"{vencedor.limiar}, {resultado.n_fotos} fotos do treino: Dice médio "
+        f"{resultado.dice_medio:.4f} (mínimo {resultado.dice_minimo:.2f}); "
+        f"clDice médio {resultado.cldice_medio:.4f}"
+    )
+    print(f"Subajuste (A84, item 5): {'sim' if resultado.subajuste else 'não'}")
+    print(f"Gravado em {destino}.")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Ponto de entrada da linha de comando."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -444,6 +691,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     subcomandos.add_parser("tabela", help="a tabela por foto da rede, do cache")
     subcomandos.add_parser("frangi", help="a tabela por foto do Frangi sem limpeza")
     subcomandos.add_parser("selecionar", help="os seis grupos da A84")
+    subcomandos.add_parser("paineis", help="os painéis das fotos da seleção")
+    subcomandos.add_parser("subajuste", help="o teste de subajuste da A84")
     args = parser.parse_args(argv)
     try:
         if args.subcomando == "tabela":
@@ -454,6 +703,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "selecionar":
             _executar_selecionar(args.raiz.resolve())
+            return 0
+        if args.subcomando == "paineis":
+            _executar_paineis(args.raiz.resolve())
+            return 0
+        if args.subcomando == "subajuste":
+            _executar_subajuste(args.raiz.resolve())
             return 0
     except (OSError, ValueError, KeyError) as erro:
         print(f"Erro: {erro}", file=sys.stderr)

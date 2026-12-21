@@ -578,13 +578,26 @@ def fotos_da_validacao(raiz: Path) -> list[FotoValidacao]:
         ValueError: Se uma foto não tiver a escala nativa no manifesto.
     """
     divisao = carregar_registro_divisao(caminho_split(raiz)).divisao
+    return fotos_preparaveis(raiz, divisao.validacao)
+
+
+def fotos_preparaveis(raiz: Path, nomes: Sequence[str]) -> list[FotoValidacao]:
+    """Fotos do CCSD, na ordem dada, com os hashes da escala 1 (A52, A54).
+
+    Serve às fotos de validação e, na análise de erros, às do treino do teste
+    de subajuste (A84, item 5).
+
+    Raises:
+        KeyError: Se uma foto não tiver máscara pareada ou hashes no manifesto.
+        ValueError: Se uma foto não tiver a escala nativa no manifesto.
+    """
     mascara_de = {
         foto: mascara for mascara, foto in parear_fonte(raiz, FONTE_TREINO).pares
     }
     manifesto = carregar_manifesto_pixels(caminho_manifesto_pixels(raiz))
     pasta = pasta_dados_brutos(raiz, FONTE_TREINO)
     itens = []
-    for foto in divisao.validacao:
+    for foto in nomes:
         nativas = [
             e for e in manifesto.da_foto(foto).escalas if e.fator == FATOR_NATIVO
         ]
@@ -1128,7 +1141,12 @@ def registro_concluido(
 def fotos_da_escolha(raiz: Path) -> list[FotoEscolha]:
     """As fotos de validação com o nome do split e a leitura conferida."""
     nomes = carregar_registro_divisao(caminho_split(raiz)).divisao.validacao
-    itens = fotos_da_validacao(raiz)
+    return fotos_para_medir(raiz, nomes)
+
+
+def fotos_para_medir(raiz: Path, nomes: Sequence[str]) -> list[FotoEscolha]:
+    """Fotos do CCSD, na ordem dada, com o nome e a leitura conferida."""
+    itens = fotos_preparaveis(raiz, nomes)
     return [
         (
             nome,

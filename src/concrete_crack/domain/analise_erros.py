@@ -8,14 +8,22 @@ grupos da A84 (item 3), com empate decidido pelo nome da foto, e devolve a
 união sem repetição, cada foto com os seus grupos de origem. O Frangi da
 comparação é a melhor configuração sem limpeza da grade da A66, a mesma que
 deu a referência da A79 (regra 3).
+
+O painel de erros (A84, item 4; A84b) põe a foto pura ao lado da foto com os
+acertos em verde, os excessos (FP) em vermelho e as faltas (FN) em azul,
+separados por uma faixa cinza; o teste de subajuste resume o Dice médio por
+foto no treino contra o mínimo da A84 (item 5).
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from .agregacao import ImagemAvaliada
+import numpy as np
+
+from .agregacao import ImagemAvaliada, resumir
 from .grade import ConfiguracaoFrangi
 from .metricas import cldice_de_contagens, dice, precisao, recall
+from .painel import montar_painel
 
 PIORES_CLDICE = "piores clDice"
 MELHORES_CLDICE = "melhores clDice"
@@ -185,3 +193,86 @@ def perdas_para_o_frangi(
     if set(do_frangi) != set(da_rede) or len(do_frangi) != len(frangi):
         raise ValueError("A rede e o Frangi devem ter as mesmas fotos, sem repetição.")
     return {foto: do_frangi[foto] - da_rede[foto] for foto in da_rede}
+
+
+COR_VP = (0, 200, 0)
+COR_FP = (255, 0, 0)
+COR_FN = (0, 80, 255)
+COR_SEPARADOR_ERROS = (128, 128, 128)
+
+
+def colorir_erros(
+    foto: np.ndarray, previsao: np.ndarray, gabarito: np.ndarray
+) -> np.ndarray:
+    """A foto com VP em verde, FP em vermelho e FN em azul, cor sólida.
+
+    Raises:
+        ValueError: Se a foto não for RGB uint8 ou as máscaras não forem
+            booleanas do tamanho dela.
+    """
+    if foto.dtype != np.uint8 or foto.ndim != 3 or foto.shape[2] != 3:
+        raise ValueError("A foto precisa ser RGB uint8.")
+    for mascara in (previsao, gabarito):
+        if mascara.dtype != np.bool_ or mascara.shape != foto.shape[:2]:
+            raise ValueError("As máscaras devem ser booleanas, do tamanho da foto.")
+    colorida = foto.copy()
+    colorida[previsao & gabarito] = COR_VP
+    colorida[previsao & ~gabarito] = COR_FP
+    colorida[~previsao & gabarito] = COR_FN
+    return colorida
+
+
+def painel_de_erros(
+    foto: np.ndarray,
+    previsao: np.ndarray,
+    gabarito: np.ndarray,
+    largura_separador: int,
+) -> np.ndarray:
+    """A foto pura e a foto colorida, lado a lado, com a faixa cinza."""
+    return montar_painel(
+        foto,
+        colorir_erros(foto, previsao, gabarito),
+        largura_separador,
+        COR_SEPARADOR_ERROS,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoSubajuste:
+    """O teste de subajuste da A84 (item 5).
+
+    Attributes:
+        n_fotos: Fotos do treino medidas.
+        dice_medio: Dice médio por foto, no recorte da A63.
+        cldice_medio: clDice médio por foto, só informativo.
+        dice_minimo: O mínimo pré-registrado.
+        subajuste: Se o Dice médio ficou abaixo do mínimo.
+    """
+
+    n_fotos: int
+    dice_medio: float
+    cldice_medio: float | None
+    dice_minimo: float
+    subajuste: bool
+
+
+def resumir_subajuste(
+    avaliadas: Sequence[ImagemAvaliada], dice_minimo: float
+) -> ResultadoSubajuste:
+    """Aplica a regra do subajuste às fotos do treino num limiar.
+
+    Raises:
+        ValueError: Sem fotos, ou se nenhuma tiver o Dice definido.
+    """
+    if not avaliadas:
+        raise ValueError("O teste de subajuste precisa de fotos.")
+    resumo = resumir(avaliadas)
+    if resumo.dice.valor is None:
+        raise ValueError("Nenhuma foto do treino tem o Dice definido.")
+    return ResultadoSubajuste(
+        n_fotos=len(avaliadas),
+        dice_medio=resumo.dice.valor,
+        cldice_medio=resumo.cldice.valor,
+        dice_minimo=dice_minimo,
+        subajuste=resumo.dice.valor < dice_minimo,
+    )

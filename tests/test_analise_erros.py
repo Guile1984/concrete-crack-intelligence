@@ -3,13 +3,19 @@
 Puros: rodam na job core. As contagens de brinquedo dão métricas conferidas
 à mão; a seleção usa 7 fotos e grupos de 2, para os empates e a união
 caberem em contas curtas. A escolha do Frangi sem limpeza e as perdas para
-ele usam grades e tabelas de poucas linhas (passo 12c).
+ele usam grades e tabelas de poucas linhas (passo 12c); as cores do painel e
+o resumo do subajuste, matrizes de poucos pixels (passo 12d).
 """
 
+import numpy as np
 import pytest
 
 from concrete_crack.domain.agregacao import ImagemAvaliada
 from concrete_crack.domain.analise_erros import (
+    COR_FN,
+    COR_FP,
+    COR_SEPARADOR_ERROS,
+    COR_VP,
     GRUPOS,
     MAIOR_AMPLITUDE,
     MAIOR_PERDA_FRANGI,
@@ -20,10 +26,13 @@ from concrete_crack.domain.analise_erros import (
     FotoSelecionada,
     LinhaFoto,
     amplitudes_por_foto,
+    colorir_erros,
     configuracao_sem_limpeza,
     linha_da_foto,
+    painel_de_erros,
     para_selecao,
     perdas_para_o_frangi,
+    resumir_subajuste,
     seed_mediana,
     selecionar,
 )
@@ -173,3 +182,52 @@ def test_perdas_para_o_frangi() -> None:
 def test_perdas_com_fotos_diferentes_sao_recusadas() -> None:
     with pytest.raises(ValueError, match="mesmas fotos"):
         perdas_para_o_frangi([linha("a", 1, 1, 1)], [linha("b", 1, 1, 1)])
+
+
+def test_colorir_erros_pinta_vp_fp_fn() -> None:
+    foto = np.full((1, 4, 3), 50, dtype=np.uint8)
+    previsao = np.array([[True, True, False, False]])
+    gabarito = np.array([[True, False, True, False]])
+    colorida = colorir_erros(foto, previsao, gabarito)
+    assert [tuple(p) for p in colorida[0]] == [COR_VP, COR_FP, COR_FN, (50, 50, 50)]
+    assert foto[0, 0, 0] == 50
+
+
+def test_colorir_erros_recusa_mascara_nao_booleana() -> None:
+    foto = np.zeros((2, 2, 3), dtype=np.uint8)
+    with pytest.raises(ValueError, match="booleanas"):
+        colorir_erros(foto, np.zeros((2, 2)), np.zeros((2, 2), dtype=bool))
+
+
+def test_painel_de_erros_tem_a_faixa_cinza() -> None:
+    foto = np.zeros((3, 4, 3), dtype=np.uint8)
+    mascara = np.zeros((3, 4), dtype=bool)
+    painel = painel_de_erros(foto, mascara, mascara, 2)
+    assert painel.shape == (3, 10, 3)
+    assert tuple(painel[0, 4]) == COR_SEPARADOR_ERROS == (128, 128, 128)
+
+
+def avaliada_dice(foto: str, vp: int, fn: int) -> ImagemAvaliada:
+    return ImagemAvaliada(
+        foto, Contagens(vp, 0, fn, 100), ContagensEsqueleto(vp, vp, vp, vp + fn)
+    )
+
+
+def test_subajuste_abaixo_do_minimo() -> None:
+    # Dice por foto: 2·9/(18 + 1) = 18/19 ≈ 0,947 e 2·7/(14 + 3) = 14/17 ≈ 0,824
+    fotos = [avaliada_dice("a", 9, 1), avaliada_dice("b", 7, 3)]
+    resultado = resumir_subajuste(fotos, 0.90)
+    assert resultado.n_fotos == 2
+    assert resultado.dice_medio == pytest.approx((18 / 19 + 14 / 17) / 2)
+    assert resultado.subajuste
+
+
+def test_sem_subajuste_no_minimo_ou_acima() -> None:
+    resultado = resumir_subajuste([avaliada_dice("a", 9, 1)], 0.90)
+    assert resultado.dice_medio == pytest.approx(18 / 19)
+    assert not resultado.subajuste
+
+
+def test_subajuste_sem_fotos_e_recusado() -> None:
+    with pytest.raises(ValueError, match="precisa de fotos"):
+        resumir_subajuste([], 0.90)

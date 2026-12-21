@@ -112,6 +112,31 @@ def gravar_png(caminho: Path, imagem: np.ndarray) -> None:
     Image.fromarray(imagem).save(caminho, format="PNG")
 
 
+def gravar_jpeg(caminho: Path, imagem: np.ndarray, qualidade: int) -> None:
+    """Grava uma matriz RGB uint8 como JPEG, criando as pastas que faltarem.
+
+    Usado nos painéis de inspeção, grandes demais para PNG (A84b).
+
+    Args:
+        caminho: Arquivo de destino; um arquivo existente é substituído.
+        imagem: Matriz RGB uint8.
+        qualidade: Qualidade do JPEG, de 1 a 95.
+
+    Raises:
+        ValueError: Se a matriz não for RGB uint8 ou a qualidade sair de 1 a 95.
+    """
+    if imagem.dtype != np.uint8 or imagem.ndim != 3 or imagem.shape[2] != 3:
+        raise ValueError("A imagem precisa ser RGB uint8.")
+    if not 1 <= qualidade <= 95:
+        raise ValueError("A qualidade do JPEG deve ficar entre 1 e 95.")
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    # subsampling=0 (4:4:4): sem ele, a cor de uma fissura de 1 a 2 px se
+    # espalha pelos vizinhos, e a inspeção da "fissura fina" ficaria borrada
+    Image.fromarray(imagem).save(
+        caminho, format="JPEG", quality=qualidade, subsampling=0
+    )
+
+
 def versao_pillow() -> str:
     """Devolve a versão do Pillow que decodifica as imagens (A54, escolha C).
 
