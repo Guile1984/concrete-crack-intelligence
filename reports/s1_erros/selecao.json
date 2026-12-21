@@ -1,0 +1,139 @@
+{
+  "formato": 1,
+  "experiment_id": "s1_seed20261205",
+  "epoca": 25,
+  "limiar": 0.55,
+  "tamanho_grupo": 5,
+  "fotos": [
+    {
+      "foto": "rgb/217.jpg",
+      "grupos": [
+        "piores clDice",
+        "menores recall",
+        "maiores amplitudes entre seeds"
+      ]
+    },
+    {
+      "foto": "rgb/168.jpg",
+      "grupos": [
+        "piores clDice"
+      ]
+    },
+    {
+      "foto": "rgb/479.JPG",
+      "grupos": [
+        "piores clDice",
+        "menores precisões",
+        "maiores perdas para o Frangi"
+      ]
+    },
+    {
+      "foto": "rgb/143.jpg",
+      "grupos": [
+        "piores clDice"
+      ]
+    },
+    {
+      "foto": "rgb/374.JPG",
+      "grupos": [
+        "piores clDice",
+        "menores recall"
+      ]
+    },
+    {
+      "foto": "rgb/191.jpg",
+      "grupos": [
+        "melhores clDice",
+        "maiores perdas para o Frangi"
+      ]
+    },
+    {
+      "foto": "rgb/114.jpg",
+      "grupos": [
+        "melhores clDice"
+      ]
+    },
+    {
+      "foto": "rgb/185.jpg",
+      "grupos": [
+        "melhores clDice"
+      ]
+    },
+    {
+      "foto": "rgb/216.jpg",
+      "grupos": [
+        "melhores clDice",
+        "menores precisões"
+      ]
+    },
+    {
+      "foto": "rgb/358.JPG",
+      "grupos": [
+        "melhores clDice",
+        "maiores amplitudes entre seeds"
+      ]
+    },
+    {
+      "foto": "rgb/213.jpg",
+      "grupos": [
+        "menores recall",
+        "menores precisões"
+      ]
+    },
+    {
+      "foto": "rgb/124.jpg",
+      "grupos": [
+        "menores recall"
+      ]
+    },
+    {
+      "foto": "rgb/070.jpg",
+      "grupos": [
+        "menores recall",
+        "maiores amplitudes entre seeds"
+      ]
+    },
+    {
+      "foto": "rgb/493.JPG",
+      "grupos": [
+        "menores precisões"
+      ]
+    },
+    {
+      "foto": "rgb/001.jpg",
+      "grupos": [
+        "menores precisões"
+      ]
+    },
+    {
+      "foto": "rgb/170.jpg",
+      "grupos": [
+        "maiores amplitudes entre seeds"
+      ]
+    },
+    {
+      "foto": "rgb/274.jpg",
+      "grupos": [
+        "maiores amplitudes entre seeds"
+      ]
+    },
+    {
+      "foto": "rgb/439.JPG",
+      "grupos": [
+        "maiores perdas para o Frangi"
+      ]
+    },
+    {
+      "foto": "rgb/546.JPG",
+      "grupos": [
+        "maiores perdas para o Frangi"
+      ]
+    },
+    {
+      "foto": "rgb/054.jpg",
+      "grupos": [
+        "maiores perdas para o Frangi"
+      ]
+    }
+  ]
+}
