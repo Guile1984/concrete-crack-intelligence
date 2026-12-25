@@ -92,7 +92,7 @@ class ArmazemTorch:
         self.seed = seed
 
     def retomar(self) -> Retomada | None:
-        """Restaura o ``last`` válido mais novo, conferindo também a seed.
+        """Restaura o ``last`` do ``GuardaCheckpoints``, conferindo também a seed.
 
         Raises:
             ValueError: Se a identidade, a precisão ou a seed forem outras.

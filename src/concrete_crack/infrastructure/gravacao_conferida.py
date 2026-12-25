@@ -183,12 +183,16 @@ def escolher_vaga(vagas: Sequence[Path]) -> Path:
     return min(vagas, key=lambda vaga: epocas[vaga])
 
 
+def validas_da_mais_nova(vagas: Sequence[Path]) -> list[Conferido]:
+    """As vagas válidas, já lidas e conferidas, da maior época para a menor."""
+    validas = [c for c in map(ler_conferido, vagas) if c is not None]
+    return sorted(validas, key=lambda c: c.recibo.epoca, reverse=True)
+
+
 def mais_recente(vagas: Sequence[Path]) -> Conferido | None:
     """A vaga válida de maior época, já lida e conferida; None se nenhuma."""
-    validos = [c for c in map(ler_conferido, vagas) if c is not None]
-    if not validos:
-        return None
-    return max(validos, key=lambda conferido: conferido.recibo.epoca)
+    validas = validas_da_mais_nova(vagas)
+    return validas[0] if validas else None
 
 
 def apagar_com_recibo(arquivo: Path) -> None:

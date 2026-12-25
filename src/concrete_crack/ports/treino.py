@@ -95,7 +95,7 @@ class ArmazemCheckpoints(Protocol):
     """Guarda o ``last`` e os candidatos de um treino."""
 
     def retomar(self) -> Retomada | None:
-        """Restaura o ``last`` válido mais novo, se houver."""
+        """Restaura o ``last`` mais novo com o top completo, se houver."""
         ...
 
     def gravar_last(self, retomada: Retomada) -> None:

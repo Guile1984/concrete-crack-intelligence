@@ -9,9 +9,11 @@ vagas alternadas com recibo. A retomada confere a identidade e a precisão
 antes de tocar em qualquer objeto.
 
 Os candidatos guardam só os pesos, a época, o Dice e o limiar. No fim de
-cada época, o laço de treino grava o candidato que entrou, apaga o que saiu
-e só depois grava o ``last`` com o top novo; na retomada, a faxina apaga os
-candidatos fora do top e recusa um top sem arquivo válido.
+cada época, o laço de treino grava o candidato que entrou e depois o ``last``
+com o top novo; o que saiu só é apagado quando nenhuma vaga do ``last`` ainda
+o cita (A88). A retomada usa o ``last`` mais novo cujo top tem todos os
+arquivos, apaga os mais novos que ficaram incompletos, para a próxima
+gravação não cair em cima do bom, e a faxina apaga os candidatos fora do top.
 """
 
 import io
@@ -31,7 +33,7 @@ from .gravacao_conferida import (
     escolher_vaga,
     gravar_com_recibo,
     ler_conferido,
-    mais_recente,
+    validas_da_mais_nova,
 )
 
 _NOME_CANDIDATO = re.compile(r"candidato_e(\d+)\.")
@@ -138,6 +140,57 @@ class GuardaCheckpoints:
         gravar_com_recibo(serializar(estado), vaga, ponto.epoca)
         return vaga
 
+    def _last_completo(
+        self, identidade: IdentidadeExecucao, precisao: str
+    ) -> tuple[dict, tuple[Candidato, ...], list[Path]] | None:
+        """O ``last`` válido mais novo cujo top tem todos os arquivos (A88).
+
+        Um ``last`` pode chegar ao Drive sem o arquivo de um dos candidatos
+        que ele cita; nesse caso, vale o anterior, que perde uma época. Só lê:
+        nada é apagado nem restaurado aqui.
+
+        Returns:
+            O estado, o top dele e as vagas mais novas que ficaram
+            incompletas; None se não houver ``last`` válido.
+
+        Raises:
+            ValueError: Se a identidade ou a precisão forem outras.
+            RuntimeError: Se nenhum ``last`` válido tiver o top completo.
+        """
+        incompletos: list[Path] = []
+        faltas: list[str] = []
+        for conferido in validas_da_mais_nova(self.vagas()):
+            estado = desserializar(conferido.dados)
+            conferir_retomada(
+                IdentidadeExecucao(estado["commit"], estado["hash_regras"]), identidade
+            )
+            if estado["precisao"] != precisao:
+                raise ValueError(
+                    f"A retomada foi recusada: o treino rodou em "
+                    f"{estado['precisao']} e agora a precisão é {precisao}. "
+                    "Retome numa GPU do mesmo tipo."
+                )
+            top = tuple(
+                Candidato(epoca=int(e), dice=float(d), limiar=float(lim))
+                for e, d, lim in estado["candidatos"]
+            )
+            sem_arquivo = [
+                c.epoca
+                for c in top
+                if ler_conferido(self.caminho_candidato(c.epoca)) is None
+            ]
+            if not sem_arquivo:
+                return estado, top, incompletos
+            incompletos.append(conferido.caminho)
+            faltas.append(f"o da época {conferido.recibo.epoca} cita {sem_arquivo}")
+        if not incompletos:
+            return None
+        raise RuntimeError(
+            "Nenhum last tem os arquivos de todos os candidatos que cita: "
+            + "; ".join(faltas)
+            + ". Nada foi apagado."
+        )
+
     def retomar(
         self,
         modelo: nn.Module,
@@ -146,10 +199,11 @@ class GuardaCheckpoints:
         identidade: IdentidadeExecucao,
         precisao: str,
     ) -> PontoRetomada | None:
-        """Restaura o ``last`` válido mais novo nos objetos, se houver.
+        """Restaura nos objetos o ``last`` mais novo com o top completo, se houver.
 
         A identidade e a precisão são conferidas antes de qualquer objeto ser
-        tocado; depois, a faxina dos candidatos.
+        tocado. Depois saem as vagas mais novas e incompletas, e vem a faxina
+        dos candidatos.
 
         Args:
             modelo: A rede, que recebe os pesos e os buffers.
@@ -164,21 +218,14 @@ class GuardaCheckpoints:
         Raises:
             ValueError: Se o commit, o hash das regras ou a precisão forem
                 diferentes dos gravados.
-            RuntimeError: Se um candidato do top não tiver arquivo válido, ou
-                se os pesos não corresponderem ao modelo.
+            RuntimeError: Se nenhum ``last`` tiver os arquivos de todo o top
+                dele, sem apagar nada, ou se os pesos não corresponderem ao
+                modelo.
         """
-        conferido = mais_recente(self.vagas())
-        if conferido is None:
+        escolhido = self._last_completo(identidade, precisao)
+        if escolhido is None:
             return None
-        estado = desserializar(conferido.dados)
-        conferir_retomada(
-            IdentidadeExecucao(estado["commit"], estado["hash_regras"]), identidade
-        )
-        if estado["precisao"] != precisao:
-            raise ValueError(
-                f"A retomada foi recusada: o treino rodou em {estado['precisao']} "
-                f"e agora a precisão é {precisao}. Retome numa GPU do mesmo tipo."
-            )
+        estado, candidatos, incompletos = escolhido
         modelo.load_state_dict(estado["modelo"], strict=True)
         otimizador.load_state_dict(estado["otimizador"])
         if escalador is not None:
@@ -186,10 +233,8 @@ class GuardaCheckpoints:
         torch.set_rng_state(estado["gerador_cpu"])
         if estado["geradores_cuda"] and torch.cuda.is_available():
             torch.cuda.set_rng_state_all(estado["geradores_cuda"])
-        candidatos = tuple(
-            Candidato(epoca=int(e), dice=float(d), limiar=float(lim))
-            for e, d, lim in estado["candidatos"]
-        )
+        for vaga in incompletos:
+            apagar_com_recibo(vaga)
         self.faxina_candidatos(candidatos)
         return PontoRetomada(
             epoca=int(estado["epoca"]),

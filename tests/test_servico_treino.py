@@ -88,6 +88,7 @@ def configuracao(**outros) -> ConfiguracaoTreino:
         "faixa_contraste": REGRAS.faixa_contraste,
         "limiares": REGRAS.limiares_frangi,
         "n_candidatos": REGRAS.n_candidatos_checkpoint,
+        "copias_last": REGRAS.copias_last,
         "passos_por_epoca": PASSOS_POR_EPOCA,
         "gpu": "CPU",
     }

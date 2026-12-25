@@ -208,3 +208,24 @@ def test_pesos_finitos_detecta_nan() -> None:
     with torch.no_grad():
         modelo.cabeca.bias.fill_(math.nan)
     assert not pesos_finitos(modelo)
+
+
+def test_perda_recebe_float32_mesmo_com_a_rede_em_bfloat16() -> None:
+    """A conversão da A76: em bfloat16, a soma da Dice perderia casas."""
+    import torch
+
+    modelo, _, passo = montar(precisao="bfloat16")
+    tipos = {}
+    modelo.register_forward_hook(
+        lambda modulo, entrada, saida: tipos.update(rede=saida.dtype)
+    )
+    original = passo.perda.componentes
+
+    def componentes(logits, alvo):
+        tipos.update(perda=logits.dtype)
+        return original(logits, alvo)
+
+    passo.perda.componentes = componentes
+    anotado, _ = passo(*lote(), passo=2112)
+    assert anotado.finito
+    assert tipos == {"rede": torch.bfloat16, "perda": torch.float32}
