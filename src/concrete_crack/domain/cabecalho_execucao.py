@@ -156,6 +156,37 @@ class Ambiente:
 
 
 @dataclass(frozen=True, slots=True)
+class AmbienteEscolha:
+    """Onde e com que código a escolha final mediu os finalistas (A90).
+
+    A escolha roda no computador local, e não no Colab do bloco B; por isso
+    tem o seu próprio ambiente (A62, item 3; A79, item 1).
+
+    Attributes:
+        commit: Hash completo do commit do código em ``src/``.
+        precisao: A precisão da previsão.
+        sobreposicao: A sobreposição dos tiles, em fração do lado.
+        versoes: Versões das bibliotecas (nome → versão), com o scikit-image.
+    """
+
+    commit: str
+    precisao: str
+    sobreposicao: float
+    versoes: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        """Recusa um ambiente incompleto."""
+        if not _COMMIT.fullmatch(self.commit):
+            raise ValueError("O commit deve ter 40 caracteres hexadecimais.")
+        if self.precisao not in PRECISOES:
+            raise ValueError("A precisão deve ser bfloat16, float16 ou float32.")
+        if not 0 <= self.sobreposicao < 1:
+            raise ValueError("A sobreposição deve ficar em [0, 1).")
+        if "scikit-image" not in self.versoes:
+            raise ValueError("A versão do scikit-image é obrigatória (A62).")
+
+
+@dataclass(frozen=True, slots=True)
 class Resultado:
     """Bloco C: o que a execução entregou.
 
@@ -168,6 +199,8 @@ class Resultado:
         ordem_difere: Se a ordem pelo clDice difere da ordem pelo Dice.
         hashes_checkpoints: Arquivo → SHA-256, dos recibos.
         observacoes: Texto livre; pode ficar vazio.
+        ambiente_escolha: Onde os finalistas foram medidos (A90); None só nos
+            registros do S1, anteriores a ele.
     """
 
     fim: str
@@ -178,6 +211,7 @@ class Resultado:
     ordem_difere: bool
     hashes_checkpoints: Mapping[str, str]
     observacoes: str
+    ambiente_escolha: AmbienteEscolha | None = None
 
     def __post_init__(self) -> None:
         """Recusa um resultado que não seja o da escolha final dos finalistas."""
@@ -194,6 +228,11 @@ class Resultado:
             raise ValueError(
                 "Melhor época, limiar e ordem devem ser os da escolha final dos "
                 f"finalistas (época {vencedor.epoca}, limiar {vencedor.limiar})."
+            )
+        if self.finalistas[0].completo != (self.ambiente_escolha is not None):
+            raise ValueError(
+                "O ambiente da escolha e os campos novos dos finalistas vêm "
+                "juntos (A90)."
             )
         if not self.hashes_checkpoints:
             raise ValueError("Os hashes dos checkpoints são obrigatórios.")

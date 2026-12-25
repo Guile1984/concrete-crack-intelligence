@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from concrete_crack.infrastructure.commit_git import commit_atual
+from concrete_crack.infrastructure.commit_git import commit_atual, commit_do_codigo
 
 AUTOR = (
     "-c",
@@ -87,3 +87,18 @@ def test_pasta_que_nao_existe_e_recusada(tmp_path: Path) -> None:
     projeto (``--basetemp``), e o Git subiria até o repositório do projeto."""
     with pytest.raises(RuntimeError, match="falhou"):
         commit_atual(tmp_path / "nao_existe")
+
+
+def test_commit_do_codigo_aceita_mudanca_fora_de_src(repositorio: Path) -> None:
+    """Um NOTES.md por commitar não muda o código que roda (A90)."""
+    (repositorio / "NOTES.md").write_text("nota\n", encoding="utf-8")
+    assert commit_do_codigo(repositorio) == git(repositorio, "rev-parse", "HEAD")
+    with pytest.raises(RuntimeError, match="NOTES.md"):
+        commit_atual(repositorio)
+
+
+def test_commit_do_codigo_recusa_mudanca_em_src(repositorio: Path) -> None:
+    (repositorio / "src").mkdir()
+    (repositorio / "src" / "novo.py").write_text("y = 1\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="src/.*antes de escolher"):
+        commit_do_codigo(repositorio)

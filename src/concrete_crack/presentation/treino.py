@@ -72,8 +72,10 @@ candidatos pelas linhas e confere as marcas; mede cada candidato nas fotos de
 validação, na CPU, em float32 e com sobreposição de 50%, em todos os limiares
 da grade e sem limpeza, com o cache retomável em
 ``data/treinos/<experiment_id>/cache_escolha/``; escolhe pelo clDice e grava o
-registro "concluído", com a leitura da seed pelas regras da A79 nas
-observações. Os candidatos e os recibos ficam em
+registro "concluído", com o Dice refeito nas mesmas previsões, o limiar do
+clDice, o ambiente desta medida (A90) e a leitura da seed pelas regras da A79
+nas observações. Recusa começar com mudanças não commitadas em ``src/``. Os
+candidatos e os recibos ficam em
 ``data/treinos/<experiment_id>/checkpoints/``, fora do Git.
 
 O ``ler-s1`` roda no computador local, depois das 3 escolhas finais, sobre os
@@ -87,6 +89,7 @@ NOTES (passo 11a, decisão 1).
 import argparse
 import dataclasses
 import functools
+import importlib.metadata
 import json
 import os
 import platform
@@ -111,11 +114,18 @@ from ..config.caminhos import (
 )
 from ..config.regras import REGRAS
 from ..domain import registro_execucao as rx
-from ..domain.cabecalho_execucao import Ambiente, Plano, RegistroExecucao, Resultado
-from ..domain.candidatos import Finalista, escolher_final
+from ..domain.cabecalho_execucao import (
+    Ambiente,
+    AmbienteEscolha,
+    Plano,
+    RegistroExecucao,
+    Resultado,
+)
+from ..domain.candidatos import escolher_final
 from ..domain.escolha_final import (
     MedidaCandidato,
     candidatos_do_registro,
+    finalista_da_medida,
     texto_leitura_seed,
 )
 from ..domain.identidade_execucao import IdentidadeExecucao, hash_das_regras
@@ -144,7 +154,7 @@ from ..infrastructure.ambiente_treino_json import (
 from ..infrastructure.antecipador import AntecipadorThreads
 from ..infrastructure.arquivos import sha256_do_arquivo
 from ..infrastructure.cache_escolha_json import CacheEscolhaJson
-from ..infrastructure.commit_git import commit_atual
+from ..infrastructure.commit_git import commit_atual, commit_do_codigo
 from ..infrastructure.fotos_validacao import (
     FotosValidacaoBrutas,
     FotoValidacao,
@@ -178,6 +188,14 @@ from .tiles import ResultadoTiles, gerar_tiles
 FONTE_TREINO = "ccsd"
 FATOR_NATIVO = 1
 ARQUIVO_RECIBO = "conferencia.json"
+BIBLIOTECAS_DA_ESCOLHA = (
+    "numpy",
+    "scipy",
+    "scikit-image",
+    "pillow",
+    "torch",
+    "torchvision",
+)
 INTERVALO_PROGRESSO = 25
 
 # Contagens medidas antes de qualquer treino: tiles do treino (A53), com
@@ -1052,6 +1070,24 @@ def chave_do_cache() -> dict[str, object]:
     }
 
 
+def ambiente_da_escolha(raiz: Path) -> AmbienteEscolha:
+    """O código, a precisão, a sobreposição e as versões da escolha (A90).
+
+    Raises:
+        RuntimeError: Se houver mudanças não commitadas em ``src/``.
+    """
+    chave = chave_do_cache()
+    versoes = {"python": platform.python_version()}
+    for nome in BIBLIOTECAS_DA_ESCOLHA:
+        versoes[nome] = importlib.metadata.version(nome)
+    return AmbienteEscolha(
+        commit=commit_do_codigo(raiz),
+        precisao=str(chave["precisao"]),
+        sobreposicao=REGRAS.sobreposicao_previsao,
+        versoes=versoes,
+    )
+
+
 def parametros_leitura() -> ParametrosLeitura:
     """Os números das regras de leitura da A79, tirados de ``REGRAS``."""
     return ParametrosLeitura(
@@ -1107,6 +1143,7 @@ def registro_concluido(
     saldo_depois: float,
     hashes_checkpoints: dict[str, str],
     fim: str,
+    ambiente: AmbienteEscolha,
 ) -> RegistroExecucao:
     """Monta o registro "concluído" com a escolha final e a leitura da seed.
 
@@ -1117,7 +1154,7 @@ def registro_concluido(
     candidatos = candidatos_do_registro(linhas, REGRAS.n_candidatos_checkpoint)
     if tuple(m.candidato for m in medidas) != candidatos:
         raise ValueError("As medidas não são dos candidatos do registro.")
-    finalistas = tuple(Finalista(m.candidato, m.cldice) for m in medidas)
+    finalistas = tuple(finalista_da_medida(m, REGRAS.limiares_frangi) for m in medidas)
     vencedor = escolher_final(finalistas)
     leitura = ler_seed(
         [linha.dice_validacao for linha in linhas],
@@ -1134,6 +1171,7 @@ def registro_concluido(
         ordem_difere=vencedor.ordem_difere,
         hashes_checkpoints=hashes_checkpoints,
         observacoes=texto_leitura_seed(leitura),
+        ambiente_escolha=ambiente,
     )
     andamento = rx.mudar_status(registro.andamento, rx.CONCLUIDO, REGRAS.n_epocas)
     return dataclasses.replace(registro, andamento=andamento, resultado=resultado)
@@ -1165,6 +1203,7 @@ def escolher(
     progresso: Progresso | None = None,
     fabrica: FabricaSegmentadores | None = None,
     fotos: Sequence[FotoEscolha] | None = None,
+    ambiente: AmbienteEscolha | None = None,
 ) -> tuple[RegistroExecucao, tuple[MedidaCandidato, ...]]:
     """A escolha final de um treino, com o registro "concluído" gravado.
 
@@ -1177,11 +1216,18 @@ def escolher(
         fabrica: A fábrica dos segmentadores; None usa a U-Net na CPU com os
             candidatos de ``data/treinos/<experiment_id>/checkpoints``.
         fotos: As fotos; None usa as de validação do split.
+        ambiente: O ambiente da medida; None lê o desta máquina.
 
     Returns:
         O registro gravado e a medida de cada candidato.
+
+    Raises:
+        RuntimeError: Se houver mudanças não commitadas em ``src/``, antes de
+            qualquer previsão.
     """
     registro = registro_para_escolha(raiz, experiment_id, copia, saldo_depois)
+    if ambiente is None:
+        ambiente = ambiente_da_escolha(raiz)
     candidatos = candidatos_do_registro(
         registro.andamento.epocas, REGRAS.n_candidatos_checkpoint
     )
@@ -1206,7 +1252,9 @@ def escolher(
         progresso,
     )
     hashes = {f"candidato_e{epoca:02d}.pt": sha for epoca, sha in shas.items()}
-    concluido = registro_concluido(registro, medidas, saldo_depois, hashes, _agora())
+    concluido = registro_concluido(
+        registro, medidas, saldo_depois, hashes, _agora(), ambiente
+    )
     gravar_registro(concluido, caminho_registro_execucao(raiz, experiment_id))
     return concluido, medidas
 
@@ -1409,16 +1457,17 @@ def _mostrar_foto() -> Progresso:
 
 
 def _executar_escolher(raiz: Path, args: argparse.Namespace) -> None:
-    registro, medidas = escolher(
+    registro, _ = escolher(
         raiz, args.experiment_id, args.de.resolve(), args.saldo_depois, _mostrar_foto()
     )
     resultado = registro.resultado
     assert resultado is not None
-    for m in medidas:
-        c = m.candidato
+    for f in resultado.finalistas:
+        c = f.candidato
         print(
-            f"Candidato e{c.epoca:02d}: Dice {c.dice:.4f} no limiar {c.limiar}; "
-            f"clDice {m.cldice:.4f} no limiar {m.limiar}"
+            f"Candidato e{c.epoca:02d}: Dice {f.dice_previsao:.4f} no limiar "
+            f"{c.limiar} (na época, sem sobreposição: {c.dice:.4f}); "
+            f"clDice {f.cldice:.4f} no limiar {f.limiar_cldice}"
         )
     print(f"Vencedor: época {resultado.melhor_epoca}; limiar do S1: {resultado.limiar}")
     print(

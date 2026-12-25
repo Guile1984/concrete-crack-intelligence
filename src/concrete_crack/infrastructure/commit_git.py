@@ -33,6 +33,20 @@ def _git(raiz: Path, *argumentos: str) -> str:
     return resultado.stdout
 
 
+def _exigir_limpo(raiz: Path, antes_de: str, *caminhos: str) -> None:
+    """Recusa mudanças fora do commit, em toda a pasta ou só nos caminhos."""
+    mudancas = _git(raiz, "status", "--porcelain", "--", *caminhos).splitlines()
+    if mudancas:
+        lista = "; ".join(linha.strip() for linha in mudancas[:5])
+        if len(mudancas) > 5:
+            lista += f"; e mais {len(mudancas) - 5}"
+        raise RuntimeError(
+            "A pasta tem mudanças fora do commit, e o hash do commit não "
+            f"descreveria o código que roda: {lista}. Faça o commit e o push "
+            f"antes de {antes_de}."
+        )
+
+
 def commit_atual(raiz: Path) -> str:
     """Devolve o hash completo do commit, recusando uma pasta suja.
 
@@ -46,14 +60,18 @@ def commit_atual(raiz: Path) -> str:
         RuntimeError: Se a raiz não for um repositório Git, o Git faltar, ou
             houver mudanças fora do commit, listadas na mensagem.
     """
-    mudancas = _git(raiz, "status", "--porcelain").splitlines()
-    if mudancas:
-        lista = "; ".join(linha.strip() for linha in mudancas[:5])
-        if len(mudancas) > 5:
-            lista += f"; e mais {len(mudancas) - 5}"
-        raise RuntimeError(
-            "A pasta tem mudanças fora do commit, e o hash do commit não "
-            f"descreveria o código que roda: {lista}. Faça o commit e o push "
-            "antes de treinar."
-        )
+    _exigir_limpo(raiz, "treinar")
+    return _git(raiz, "rev-parse", "HEAD").strip()
+
+
+def commit_do_codigo(raiz: Path) -> str:
+    """O hash do commit, recusando só mudanças em ``src/`` (A90).
+
+    Para a escolha final, que roda no computador local: um ``NOTES.md`` por
+    commitar não muda o código que mede os finalistas.
+
+    Raises:
+        RuntimeError: Como em ``commit_atual``, só para ``src/``.
+    """
+    _exigir_limpo(raiz, "escolher", "src")
     return _git(raiz, "rev-parse", "HEAD").strip()

@@ -41,7 +41,7 @@ def test_tabela_por_foto_das_tres_seeds(tmp_path: Path) -> None:
         "s1_seed20261206",
         "s1_seed20261207",
     ]
-    assert (boa.epoca, ruim.epoca) == (29, 30)
+    assert (boa.epoca, ruim.epoca) == (29, 28)
     assert boa.limiar_s1 == ruim.limiar_s1 == vazia.limiar_s1 == 0.45
     assert (boa.limiar_cldice, ruim.limiar_cldice, vazia.limiar_cldice) == (
         0.35,

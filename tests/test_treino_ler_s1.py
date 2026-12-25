@@ -5,9 +5,11 @@ temporária com o seu ``experiment_id`` (``s1_seed<seed>``), ganha uma cópia
 "em execução" com as 30 épocas de Dice crescente do ``test_treino_escolher``
 e passa pelo ``escolher`` com uma fábrica de brinquedo. A fábrica "boa" dá
 clDice final 1; a "ruim" prevê a fissura a 0,5 e um risco fora dela a 0,9, e
-o melhor clDice é 2/3 (limiares até 0,45). O Dice de validação cresce 0,01
-por época até 0,80: pico na época 30, entre as 3 últimas, e D(30) − D(20) =
-0,10 ≥ 0,02, o que é treino curto pela regra 2 em todas as seeds.
+o melhor clDice é 2/3 (limiares até 0,45), com os 3 candidatos empatados no
+clDice e no Dice refeito: vence a época mais cedo, a 28 (A90). O Dice de
+validação cresce 0,01 por época até 0,80: pico na época 30, entre as 3
+últimas, e D(30) − D(20) = 0,10 ≥ 0,02, o que é treino curto pela regra 2 em
+todas as seeds.
 """
 
 import dataclasses
@@ -23,14 +25,19 @@ from concrete_crack.infrastructure.registro_execucao_json import gravar_registro
 from concrete_crack.presentation.treino import (
     caminho_registro_execucao,
     cldice_final,
-    escolher,
     ids_do_s1,
     ler_s1,
     main,
     planejar,
 )
 from test_treino_comando import AMBIENTE, montar_raiz
-from test_treino_escolher import Fabrica, Segmentador, fotos, linhas_coerentes
+from test_treino_escolher import (
+    Fabrica,
+    Segmentador,
+    escolher,
+    fotos,
+    linhas_coerentes,
+)
 
 
 class FabricaRuim(Fabrica):
@@ -134,7 +141,7 @@ def test_main_imprime_a_leitura(tmp_path: Path, capsys) -> None:
         "(0.8000); overfitting: não; treino curto: sim; platô alto: não; "
         "instabilidade numérica: não"
     ) in saida
-    assert "s1_seed20261207: clDice final 0.6667 (época 30)" in saida
+    assert "s1_seed20261207: clDice final 0.6667 (época 28)" in saida
     assert (
         "clDice médio: 0.8889 (Frangi sem limpeza: 0.7958); supera o Frangi "
         "(regra 3): sim"

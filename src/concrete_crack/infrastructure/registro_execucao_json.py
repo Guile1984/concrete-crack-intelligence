@@ -6,6 +6,10 @@ Drive a cada época pela gravação conferida (A77). A leitura reconstrói os
 blocos pelo domínio, o que recalcula o hash das regras sobre a cópia, confere
 o resultado contra a escolha final e exige de cada status os seus blocos. As
 duas durações são gravadas para leitura humana e conferidas na volta.
+
+Os campos da escolha final acrescentados pela A90 faltam nos registros do S1:
+a leitura os aceita ausentes, e a gravação os omite quando não existem, para
+um registro antigo voltar ao disco com os mesmos bytes.
 """
 
 import json
@@ -14,6 +18,7 @@ from pathlib import Path
 
 from ..domain.cabecalho_execucao import (
     Ambiente,
+    AmbienteEscolha,
     Plano,
     RegistroExecucao,
     Resultado,
@@ -27,12 +32,16 @@ from .gravacao_conferida import gravar_conferido
 
 
 def _finalista_em_dict(finalista: Finalista) -> dict:
-    return {
+    dados = {
         "epoca": finalista.candidato.epoca,
         "dice": finalista.candidato.dice,
         "limiar": finalista.candidato.limiar,
         "cldice": finalista.cldice,
     }
+    if finalista.completo:
+        dados["dice_previsao"] = finalista.dice_previsao
+        dados["limiar_cldice"] = finalista.limiar_cldice
+    return dados
 
 
 def registro_em_dict(registro: RegistroExecucao) -> dict:
@@ -48,6 +57,8 @@ def registro_em_dict(registro: RegistroExecucao) -> dict:
         resultado["finalistas"] = [
             _finalista_em_dict(f) for f in registro.resultado.finalistas
         ]
+        if registro.resultado.ambiente_escolha is None:
+            del resultado["ambiente_escolha"]
     return {
         "status": registro.andamento.status,
         "plano": asdict(registro.plano),
@@ -75,9 +86,16 @@ def registro_de_dict(conteudo: dict) -> RegistroExecucao:
     if conteudo["resultado"] is not None:
         bruto = dict(conteudo["resultado"])
         bruto["finalistas"] = tuple(
-            Finalista(Candidato(f["epoca"], f["dice"], f["limiar"]), f["cldice"])
+            Finalista(
+                Candidato(f["epoca"], f["dice"], f["limiar"]),
+                f["cldice"],
+                f.get("dice_previsao"),
+                f.get("limiar_cldice"),
+            )
             for f in bruto["finalistas"]
         )
+        if "ambiente_escolha" in bruto:
+            bruto["ambiente_escolha"] = AmbienteEscolha(**bruto["ambiente_escolha"])
         resultado = Resultado(**bruto)
     registro = RegistroExecucao(
         plano=Plano(**conteudo["plano"]),

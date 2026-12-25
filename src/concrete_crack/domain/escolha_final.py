@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .agregacao import ImagemAvaliada, resumir
-from .candidatos import Candidato, atualizar_candidatos
+from .candidatos import Candidato, Finalista, atualizar_candidatos
 from .leitura_curvas import LeituraSeed
 from .metricas import contar, contar_esqueletos, esqueleto
 from .posprocessamento import binarizar, conferir_mapa
@@ -85,14 +85,17 @@ class MedidaCandidato:
         cldice_por_limiar: A média por foto do clDice em cada limiar, na ordem
             da grade; ``None`` onde nenhuma foto teve o clDice definido.
         indice_limiar: A posição do limiar de maior clDice.
-        limiar: O limiar de maior clDice (só informativo: o limiar do S1 é o
-            do Dice do candidato, A77).
+        limiar: O limiar de maior clDice (vai ao registro, A90; o limiar do
+            S1 continua o do Dice do candidato, A77).
+        dice_por_limiar: A média por foto do Dice das mesmas previsões em cada
+            limiar, na ordem da grade (A78, item 2; A90).
     """
 
     candidato: Candidato
     cldice_por_limiar: tuple[float | None, ...]
     indice_limiar: int
     limiar: float
+    dice_por_limiar: tuple[float | None, ...]
 
     @property
     def cldice(self) -> float:
@@ -116,7 +119,7 @@ def medir_candidato(
         limiares: Os limiares da grade, em ordem crescente.
 
     Returns:
-        O clDice de cada limiar e o melhor.
+        O clDice e o Dice de cada limiar, e o limiar de maior clDice.
 
     Raises:
         ValueError: Se uma foto não tiver uma avaliação por limiar, misturar
@@ -130,15 +133,38 @@ def medir_candidato(
             raise ValueError("Cada foto deve ter uma avaliação por limiar.")
         if len({a.imagem for a in avaliadas}) != 1:
             raise ValueError("As avaliações de uma foto não podem misturar fotos.")
-    valores = tuple(
-        resumir([avaliadas[i] for avaliadas in avaliadas_por_foto]).cldice.valor
+    resumos = [
+        resumir([avaliadas[i] for avaliadas in avaliadas_por_foto])
         for i in range(len(limiares))
-    )
+    ]
+    valores = tuple(resumo.cldice.valor for resumo in resumos)
     definidos = [i for i, valor in enumerate(valores) if valor is not None]
     if not definidos:
         raise ValueError("Nenhum limiar tem clDice definido.")
     melhor = max(definidos, key=lambda i: (valores[i], -i))
-    return MedidaCandidato(candidato, valores, melhor, limiares[melhor])
+    dices = tuple(resumo.dice.valor for resumo in resumos)
+    return MedidaCandidato(candidato, valores, melhor, limiares[melhor], dices)
+
+
+def finalista_da_medida(
+    medida: MedidaCandidato, limiares: Sequence[float]
+) -> Finalista:
+    """O finalista com o Dice refeito no limiar do candidato (A90).
+
+    O Dice da época foi medido sem sobreposição; o clDice, com a da previsão.
+    Refeito nas mesmas previsões do clDice, os dois se comparam (A78, item 2).
+
+    Raises:
+        ValueError: Se o limiar do candidato não for da grade, ou o Dice não
+            estiver definido nele.
+    """
+    candidato = medida.candidato
+    if candidato.limiar not in limiares:
+        raise ValueError(f"O limiar {candidato.limiar} do candidato não é da grade.")
+    dice = medida.dice_por_limiar[list(limiares).index(candidato.limiar)]
+    if dice is None:
+        raise ValueError("O limiar do candidato não tem Dice definido.")
+    return Finalista(candidato, medida.cldice, dice, medida.limiar)
 
 
 def candidatos_do_registro(

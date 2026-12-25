@@ -55,10 +55,38 @@ class Finalista:
     Attributes:
         candidato: O candidato.
         cldice: clDice de validação no melhor limiar da grade, sem limpeza.
+        dice_previsao: O Dice refeito com a sobreposição da previsão, no
+            limiar do candidato (A78, item 2; A90). None nos registros do S1,
+            anteriores a ele.
+        limiar_cldice: O limiar em que o ``cldice`` foi medido (A90); None
+            nos registros do S1.
     """
 
     candidato: Candidato
     cldice: float
+    dice_previsao: float | None = None
+    limiar_cldice: float | None = None
+
+    def __post_init__(self) -> None:
+        """Exige os dois campos da A90 juntos, e válidos."""
+        if (self.dice_previsao is None) != (self.limiar_cldice is None):
+            raise ValueError("O Dice refeito e o limiar do clDice vêm juntos (A90).")
+        if self.dice_previsao is not None:
+            _conferir_fracao(self.dice_previsao, "Dice refeito")
+        if self.limiar_cldice is not None:
+            _conferir_fracao(self.limiar_cldice, "limiar do clDice")
+
+    @property
+    def completo(self) -> bool:
+        """Se traz os campos da A90."""
+        return self.dice_previsao is not None
+
+    @property
+    def dice_comparavel(self) -> float:
+        """O Dice medido como o clDice; sem ele (S1), o da época."""
+        if self.dice_previsao is None:
+            return self.candidato.dice
+        return self.dice_previsao
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +159,9 @@ def atualizar_candidatos(
 def escolher_final(finalistas: Sequence[Finalista]) -> EscolhaFinal:
     """Escolhe o checkpoint final pelo clDice, com os desempates da A77.
 
-    Vence o maior clDice; empate: o maior Dice; depois, a época mais cedo.
+    Vence o maior clDice; empate: o maior Dice; depois, a época mais cedo. O
+    Dice é o refeito com a sobreposição da previsão (A78, item 2; A90); nos
+    registros do S1, que não o têm, é o da época.
 
     Args:
         finalistas: Os candidatos com o clDice de cada um.
@@ -141,20 +171,23 @@ def escolher_final(finalistas: Sequence[Finalista]) -> EscolhaFinal:
 
     Raises:
         ValueError: Se não houver finalistas, houver épocas repetidas, ou
-            algum clDice for inválido.
+            algum clDice for inválido; ou se só parte dos finalistas tiver o
+            Dice refeito, porque as medidas não se comparam.
     """
     if not finalistas:
         raise ValueError("A escolha final precisa de pelo menos um finalista.")
     epocas = [f.candidato.epoca for f in finalistas]
     if len(set(epocas)) != len(epocas):
         raise ValueError("Os finalistas devem ter épocas diferentes.")
+    if len({f.completo for f in finalistas}) != 1:
+        raise ValueError("Ou todos os finalistas têm o Dice refeito, ou nenhum.")
     for finalista in finalistas:
         _conferir_fracao(finalista.cldice, "clDice")
     por_cldice = sorted(
         finalistas,
-        key=lambda f: (-f.cldice, -f.candidato.dice, f.candidato.epoca),
+        key=lambda f: (-f.cldice, -f.dice_comparavel, f.candidato.epoca),
     )
-    por_dice = sorted(finalistas, key=lambda f: chave_dice(f.candidato))
+    por_dice = sorted(finalistas, key=lambda f: (-f.dice_comparavel, f.candidato.epoca))
     ordem_cldice = tuple(f.candidato.epoca for f in por_cldice)
     ordem_dice = tuple(f.candidato.epoca for f in por_dice)
     return EscolhaFinal(

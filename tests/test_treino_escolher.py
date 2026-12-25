@@ -3,11 +3,14 @@
 Rodam na job core. Usam a raiz temporária e o plano de brinquedo do
 ``test_treino_comando``, uma cópia "em execução" com 30 épocas cujo top pelo
 Dice é 30, 29 e 28, uma fábrica de brinquedo e 2 fotos de 9 × 9 pixels com a
-fissura vertical do ``test_escolha_final``. A fábrica faz o top do Dice
-perder no clDice: a época 30 prevê a fissura a 0,5 e um risco fora dela a
-0,9 (clDice máximo 2/3, nos limiares até 0,45), e as épocas 29 e 28 preveem a
-fissura a 0,9 e o risco a 0,3 (clDice 1 a partir de 0,35). Vence a 29, que
-empata com a 28 no clDice e tem o Dice maior, e as ordens diferem.
+fissura vertical do ``test_escolha_final``. A fábrica faz o top do Dice de
+época perder no clDice: a época 30 prevê a fissura a 0,5 e um risco fora dela
+a 0,9 (clDice máximo 2/3, nos limiares até 0,45); a 29, a fissura a 0,9 e o
+risco a 0,3 (clDice 1 a partir de 0,35); a 28, o risco a 0,5 (clDice 1 a
+partir de 0,55). O Dice refeito no limiar dos candidatos, 0,45, é 2/3, 1 e
+2/3 (2 × 7 / 21 com o risco). Vence a 29, que empata com a 28 no clDice e tem
+o Dice refeito maior; as duas ordens são 29, 28 e 30, e só pareceriam
+diferentes com o Dice de época, que cresce até a 30 (A90).
 """
 
 import dataclasses
@@ -18,6 +21,7 @@ import pytest
 
 from concrete_crack.config.regras import REGRAS
 from concrete_crack.domain import registro_execucao as rx
+from concrete_crack.domain.cabecalho_execucao import AmbienteEscolha
 from concrete_crack.domain.candidatos import Candidato, atualizar_candidatos
 from concrete_crack.infrastructure.registro_execucao_json import (
     gravar_registro,
@@ -25,17 +29,25 @@ from concrete_crack.infrastructure.registro_execucao_json import (
 )
 from concrete_crack.presentation.treino import (
     caminho_registro_execucao,
-    escolher,
     main,
     pasta_local_do_treino,
     registro_concluido,
     registro_para_escolha,
 )
+from concrete_crack.presentation.treino import escolher as escolher_real
 from test_sonda import linha
 from test_treino_comando import AMBIENTE, ID, montar_raiz, planejar_padrao
 
 SALDO_DEPOIS = 192.5
 FOTOS_NOMES = ("rgb/001.jpg", "rgb/019.jpg")
+AMBIENTE_ESCOLHA = AmbienteEscolha(
+    "e" * 40, "float32", 0.5, {"python": "3.12", "scikit-image": "0.26.0"}
+)
+
+
+def escolher(*args, **kwargs):
+    """O ``escolher`` com o ambiente de brinquedo: a raiz não é um Git."""
+    return escolher_real(*args, ambiente=AMBIENTE_ESCOLHA, **kwargs)
 
 
 def linhas_coerentes(n: int) -> list:
@@ -86,7 +98,7 @@ class Fabrica:
     def segmentador(self, candidato: Candidato) -> Segmentador:
         if candidato.epoca == 30:
             return Segmentador(0.5, 0.9)
-        return Segmentador(0.9, 0.3)
+        return Segmentador(0.9, 0.5 if candidato.epoca == 28 else 0.3)
 
 
 def fotos() -> list:
@@ -118,7 +130,13 @@ def test_escolher_grava_o_registro_concluido(tmp_path: Path) -> None:
     resultado = lido.resultado
     assert resultado.melhor_epoca == 29
     assert resultado.limiar == 0.45
-    assert resultado.ordem_difere
+    assert not resultado.ordem_difere
+    assert [f.candidato.epoca for f in resultado.finalistas] == [30, 29, 28]
+    assert [f.dice_previsao for f in resultado.finalistas] == pytest.approx(
+        [2 / 3, 1.0, 2 / 3]
+    )
+    assert [f.limiar_cldice for f in resultado.finalistas] == [0.05, 0.35, 0.55]
+    assert resultado.ambiente_escolha == AMBIENTE_ESCOLHA
     assert resultado.unidades_depois == SALDO_DEPOIS
     assert sorted(resultado.hashes_checkpoints) == [
         "candidato_e28.pt",
@@ -177,7 +195,12 @@ def test_medidas_de_outros_candidatos_sao_recusadas(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="não são dos candidatos"):
         registro_concluido(
-            registro, medidas[:2], SALDO_DEPOIS, {}, "2026-12-18T15:00:00-03:00"
+            registro,
+            medidas[:2],
+            SALDO_DEPOIS,
+            {},
+            "2026-12-18T15:00:00-03:00",
+            AMBIENTE_ESCOLHA,
         )
 
 
