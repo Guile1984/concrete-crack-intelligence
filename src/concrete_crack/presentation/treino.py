@@ -1076,13 +1076,13 @@ def ambiente_da_escolha(raiz: Path) -> AmbienteEscolha:
     Raises:
         RuntimeError: Se houver mudanças não commitadas em ``src/``.
     """
-    chave = chave_do_cache()
+    commit = commit_do_codigo(raiz)
     versoes = {"python": platform.python_version()}
     for nome in BIBLIOTECAS_DA_ESCOLHA:
         versoes[nome] = importlib.metadata.version(nome)
     return AmbienteEscolha(
-        commit=commit_do_codigo(raiz),
-        precisao=str(chave["precisao"]),
+        commit=commit,
+        precisao=str(chave_do_cache()["precisao"]),
         sobreposicao=REGRAS.sobreposicao_previsao,
         versoes=versoes,
     )
