@@ -313,6 +313,7 @@ As 11 alterações ao prompt original estão em `DISCOVERY.md`, seção 0.
 | `5066f1c` | Revisão da Sprint 3, passo 13c, parte 1 (decisões 1 a 6 aprovadas pelo Gui; A88): `services/treino.py` (candidato apagado com a espera de `copias_last` − 1 épocas; sessão recusada com outro commit ou outra precisão; evento de retomada também na queda da época 1); `infrastructure/checkpoints.py` (retomada pelo `last` mais novo com o top completo, exclusão dos incompletos, recusa sem apagar nada) e `infrastructure/gravacao_conferida.py` (`validas_da_mais_nova`); `copias_last` na configuração do treino; 28 testes novos, 19 na suíte core e 9 na de torch, em 3 arquivos; e a linha do `4613157`; SHA-1 dos 10 arquivos e das 2 linhas do NOTES conferidos no computador do Gui antes do commit | Falha provocada: apagar o candidato antes do `last` derrubou 7 testes e passaram 31; revertida, 38 passed, mais 35 com torch; suíte 1838 passed e 135 deselected; CI verde nas jobs core e dl |
 | `bac110a` | Revisão da Sprint 3, passo 13c, parte 2 (decisões 1 a 3 aprovadas pelo Gui; A89; só testes): `tests/test_resultados_reais_s1.py` (SHA-256 dos 3 registros do S1 e dos 6 arquivos da 3e, e os números das A83, A86 e A87 refeitos deles) e `tests/test_analise_erros_regras.py` (regras da 3e com exemplos que distinguem o certo do errado); 27 testes novos; as 8 trocas da A87 provocadas de novo, todas acusadas; e a linha do `5066f1c`; SHA-1 dos 2 arquivos e das 2 linhas do NOTES conferidos no computador do Gui antes do commit | Falha provocada: medir o subajuste na validação derrubou 1 teste e passaram 26; revertida, 27 passed; suíte 1865 passed e 135 deselected; CI verde nas jobs core e dl |
 | `1159ef0` | Revisão da Sprint 3, passo 13c, parte 3 (decisões 1 a 4 aprovadas pelo Gui; A90): `domain/candidatos.py` e `domain/escolha_final.py` (Dice refeito com 50% de sobreposição no limiar do candidato, usado na ordem e no desempate); `domain/cabecalho_execucao.py` (`AmbienteEscolha`); `infrastructure/registro_execucao_json.py` (campos novos, ausentes nos registros do S1, que voltam idênticos); `infrastructure/commit_git.py` (`commit_do_codigo`, só `src/`); `presentation/treino.py` (comando `escolher`); 16 testes novos e 4 arquivos de teste ajustados; e a linha do `bac110a`; SHA-1 dos 11 arquivos e das 2 linhas do NOTES conferidos no computador do Gui antes do commit | Falha provocada: a ordem com o Dice da época derrubou 5 testes e passaram 57; revertida, 62 passed, mais 8 com torch; suíte 1881 passed e 135 deselected; CI: dl verde e core vermelha, 1 failed e 1880 passed, porque um teste novo lia a versão do torch, que essa job não instala; o Claude só tinha testado com o torch instalado; corrigido no commit seguinte |
+| `be231ed` | Revisão da Sprint 3, passo 13c, parte 3, correção do CI: `ambiente_da_escolha`, em `presentation/treino.py`, confere o commit antes de ler as versões das bibliotecas, e a recusa por mudança em `src/` deixa de depender do torch instalado; nenhuma conta muda; e a linha do `1159ef0`; fim do passo 13c; SHA-1 do arquivo e da linha do NOTES conferidos no computador do Gui antes do commit | Sem falha provocada no computador do Gui, que tem o torch: a falha foi a da job core no `1159ef0`, reproduzida pelo Claude num ambiente sem torch (1 failed, 1880 passed); corrigida, 1881 passed com e sem torch; suíte 1881 passed e 135 deselected; CI verde nas jobs core e dl |
 
 ## 3. Falha provocada do CI (resultado deliberado, mantido)
 
@@ -401,14 +402,14 @@ reaparecer, registrar aqui.
 - [ ] Sprint 5: bootstrap principal por imagem no S2DS, com a limitação declarada, e sensibilidade com grupos DINOv2 em 1T, 2T e 5T; ler as imagens como RGB (A60, A61)
 - [x] Sprint 1, condicional: CiF não necessário, porque o S2DS foi adquirido e conferido sem divergência (A59)
 - [x] Sprint 2: ajuste do Frangi num serviço próprio de busca em grade, `services/ajuste_frangi.py` (A66, `aa2da27`)
-- [ ] Sprint 3: a sonda escolhe L4 ou T4 e confirma a runtime ativa do Colab
+- [x] Sprint 3: a sonda escolheu a L4 (diferença de custo de 7,3%, abaixo do empate de 10%) e confirmou a runtime 2026.10 do Colab (A81)
 - [ ] Sprint 7: decidir se os checkpoints serão publicados
 - [ ] Sprint 7: acrescentar ao README um resumo executivo (o que a ferramenta faz, o que não faz e quanto confiar nela), ao lado da seção técnica, sem linguagem de diagnóstico (R10) e sem milímetros (R11)
 - [ ] Sprint 7: avaliar fixar as ações do CI por hash de commit e congelar um `pip freeze`
 - [x] `ruff` instalado pelo pip conferido em 2026-11-17: 0.17.1, a mesma versão do hook (A17)
 - [x] Correção duradoura para a pasta temporária do pytest (A24)
 - [x] Sprint 1, lição 1.8: binarização das máscaras do CCSD para o treino decidida e medida: desvio do fundo, resolução cheia, limiar 128; binarização ROBUSTA (razão 1,000) e 0 máscaras anômalas nas 458 (A41 e A42)
-- [ ] Sprint 3 (era Sprint 2, que não treina rede): tratar o desbalanceamento de classes (cerca de 72 pixels de fundo por pixel de fissura) na escolha da função de perda
+- [x] Sprint 3 (era Sprint 2, que não treina rede): desbalanceamento de classes (cerca de 72 pixels de fundo por pixel de fissura) tratado pela perda BCE + Dice somada no lote (A71) e pelos lotes meio a meio (A72)
 - [x] Sprint 1, lição 1.14: sobrevivência das fissuras finas na escala 2× medida no rótulo, em área (A56); a continuidade dos trechos finos fica para a Sprint 4a
 - [x] Sprint 1: `data/raw/_tentativas/` (1,4 GB, fora do Git e de qualquer manifesto) fica guardada até a Sprint 7, junto com a decisão opcional de relatar o RAR truncado ao Mendeley; a evidência já está documentada nos achados da aquisição do CCSD
 - [x] Sprint 1, lição 1.13: teste que trava o manifesto real do CCSD no CI (`ab8feb4`): 917 entradas, hash do RAR e hash do próprio manifesto
@@ -419,17 +420,29 @@ reaparecer, registrar aqui.
 - [x] Sprint 1, lição 1.14: pixels dos tiles gerados, com 1.832 hashes registrados, conferidos na mesma máquina e auditados no CI (A55)
 - [x] Sprint 1, lição 1.14: medição descritiva dos tiles do treino (A56); a A52 está executada por inteiro
 - [ ] Sprint 4a: ao escolher a regra da máscara reduzida, considerar que a medida de área da A56 não avalia a continuidade dos trechos finos
-- [ ] Sprint 3: no Colab, instalar o Pillow 13.0.0 e rodar o comando `tiles` no modo conferir antes de qualquer treino (A54, escolha C)
-- [ ] Sprint 3: sobreposição na previsão e regra de remontagem dos tiles (A52, item 2)
+- [x] Sprint 3: tiles conferidos no Colab com o Pillow 13.0.0 antes de qualquer treino, 1.832 hashes iguais (A54, escolha C; A81)
+- [x] Sprint 3: sobreposição na previsão (0 na validação de época, 50% no que decide ou é reportado) e remontagem com pesos gaussianos (A52, item 2; A78)
 - [ ] Sprint 4a: escolher a regra da máscara reduzida (maioria, qualquer ou suave) antes de rodar a 4b (A52, item 4)
 - [x] Se a inspeção das 40 máscaras apontar deslocamentos, refazer o teste de alinhamento com resolução maior (limite da A35): não foi necessário, 0 inadequadas em 40 (A40)
 - [ ] Antes da Sprint 4: pré-registrar o k do F1 com tolerância e o mínimo de pixels do recall por tile, e levar o F1 com tolerância ao `Resumo` (A62, A64)
 - [ ] Antes da Sprint 5: pré-registrar o mínimo de pixels da taxa de alarme falso (A62)
 - [ ] Antes da Sprint 4b, se a escala mudar para 2×: pré-registrar a conversão da grade do Frangi (escalas ÷ 2, tamanhos ÷ 4) (A66, item 8)
 - [ ] Sprint 4e: avaliar o Frangi no teste pelo mesmo caminho do cache em float32 usado na validação; manter `data/interim/mapas_frangi_ccsd/` (31 GB) até lá
-- [ ] Sprint 3: fixar a versão da runtime do Colab, em vez de "Mais recente", e registrar como contar o custo, já que o teto de US$ 20 está em `regras.py` e a assinatura tem custo fixo
+- [x] Sprint 3: runtime do Colab fixada em `manifests/ambiente_treino.json` (A81) e custo contado em unidades de computação, pelo saldo antes e depois de cada sessão, com teto de 200 unidades (A80)
 - [ ] Ao mexer em `domain/metricas.py`: completar a mensagem de `_conferir_esqueleto` ("só pode ser vazio se a máscara também for vazia")
-- [ ] Sprint 3c: na sonda, confirmar na runtime do Colab que a U-Net treina com `torch.use_deterministic_algorithms(True)` em CUDA com a subida por vizinho mais próximo; se falhar, registrar a troca antes de qualquer medição (A68)
+- [x] Sprint 3c: a U-Net treina em CUDA com `torch.use_deterministic_algorithms(True)` e a subida por vizinho mais próximo (A68); as corridas repetidas e a retomada deram os mesmos hashes (A81)
+- [ ] Abertura da Sprint 4: versionar `REGRAS`, porque acrescentar um campo muda o hash e hoje quebra 22 testes; os resultados do S1 devem continuar lidos com as regras com que rodaram (A87, item 8)
+- [ ] Abertura da Sprint 4: `metrica_candidatos_checkpoint`, `lotes_estratificados` e `tamanho_minimo_selecao_s1` entram no hash, e o código não as lê: obedecer à regra ou recusar o valor que não é implementado (A87)
+- [ ] Abertura da Sprint 4: completar a chave do cache da escolha final (pesos dos tiles, limiar de binarização e versões), sem tornar ilegíveis os caches do S1 (A86, item 8)
+- [ ] Abertura da Sprint 4, ajustes menores: a docstring de `lotes_da_epoca` (a época começa em 1), a correção do julgamento que pode apagar a observação anterior e o Dice por foto no `subajuste.json` (A87)
+- [ ] Sprint 4a: medir o erro da rede em função da distância até a borda da foto e do tile, previsto na A78 (item 4) e não feito na 3e (A87)
+- [ ] Sprint 4a: o ajuste da limpeza de componentes na rede exige prever de novo as fotos da validação, porque o cache da escolha guarda contagens por limiar, e não mapas; decidir se os mapas passam a ser gravados (A87)
+- [ ] Sprint 4a: ao pré-registrar a grade de limiares, considerar que o melhor limiar do clDice da seed 20261206 caiu em 0,95, a borda da grade (A86, item 3)
+- [ ] OBRIGATÓRIA antes da Sprint 4b: recusar o plano de um experimento em que mais de uma variável difira da referência, fora a seed; a ARQUITETURA descreve essa proteção, e ela não existe (A87)
+- [ ] OBRIGATÓRIA antes da Sprint 4e: o selo do teste, que exige configuração e limiar congelados e recusa uma segunda avaliação do mesmo conjunto; a ARQUITETURA o descreve, e ele não existe (A87)
+- [ ] Sprint 4e: declarar, junto do resultado do teste, que 5 fotos dele (101, 127, 147, 258 e 403) tiveram a máscara vista na inspeção de 2026-11-02, antes de existir a divisão (A86, item 8)
+- [ ] Próxima inspeção visual, ideia do Gui (2026-12-24): em cada mancha colorida, uma pergunta só, "existe fissura neste ponto?", com três respostas (sim, não ou dúvida) e observação livre; quem traduz a resposta em erro da rede ou do gabarito é o código, pela cor (vermelho e sim: o gabarito esqueceu; vermelho e não: a rede errou; azul e sim: a rede perdeu; azul e não: o gabarito marcou demais) (A85, item 7; A87, item 6)
+- [ ] Até a Sprint 7: manter `data/treinos/` (pesos dos candidatos, recibos e caches do S1), fora do Git
 
 ## 6. Limitações conhecidas
 
@@ -451,8 +464,11 @@ reaparecer, registrar aqui.
   a cada execução, o que não permite rodar testes em paralelo; o caminho é relativo à
   pasta de onde o `pytest` é chamado (convenção: a raiz do projeto, como no CI). Uma
   sessão elevada que rode o pytest neste projeto pode deixar a pasta presa.
-- **Reprodutibilidade em GPU:** o determinismo total não é garantido (R9) e é medido
-  pelas três seeds.
+- **Reprodutibilidade em GPU:** o determinismo total não é garantido (R9). Medido na
+  Sprint 3: na mesma GPU, runtime e precisão, as corridas repetidas e a retomada da sonda
+  deram os mesmos hashes, e as épocas 1 e 2 da seed 20261205 repetiram as da sonda em
+  todos os dígitos (A81, A87). Entre GPUs, runtimes ou precisões diferentes, nada foi
+  medido nem é prometido.
 - **Privacidade:** o e-mail do autor está visível nos commits públicos.
 - **Registro de arquivos:** o hash é registrado no primeiro download (confiança no primeiro uso): protege contra mudança posterior, mas não prova que o arquivo é o publicado pelo autor, porque o Mendeley não fornece hash para comparação. A comparação do domínio não toca em disco; calcular o hash e ler a pasta é da lição 1.3.
 - **Inspeção das máscaras (lição 1.5):** a decisão sobre as 458 máscaras vem de 40 imagens julgadas por uma só pessoa, sem segunda opinião; o erro humano não entra no cálculo binomial. Entre 10% e 20% de máscaras inadequadas a regra não decide com segurança (com a regra de 8 em 40: 4,2% de chance de reprovar um dataset com 10% de defeito, 81,8% de detectar um com 25%). O cálculo supõe imagens independentes; a amostra tem fotos de numeração vizinha (por exemplo 131 e 132, 142 e 143, 258 e 259), que podem ser da mesma parede e reduzir o número efetivo de situações independentes. O sorteio é aleatório simples e não garante cobertura de paredes diferentes.
@@ -466,6 +482,17 @@ reaparecer, registrar aqui.
 - **Divisão (lição 1.12):** a divisão respeita os grupos de T = 0,0050, que só detectam fotos quase idênticas; séries reais da mesma parede vista de outro ponto, se existirem, podem estar em conjuntos diferentes sem que nada detecte (herda a limitação da lição 1.11). Dos 7 pares quase ligados, 1 cruza o teste (`rgb/100.jpg`, com a gêmea na validação) e 1 liga treino e validação (`rgb/536.JPG`). Com 69 fotos no teste, cada foto vale 1,4% de qualquer métrica por imagem. A divisão é uma só (uma seed), então a variação das métricas devida ao sorteio não é medida.
 - **Distribuição por conjunto (lição 1.12):** a comparação usa a área de fissura das máscaras, que não separa fissuras finas de fissuras curtas; o rótulo "comparável" (razão entre 0,75 e 1,25) é descritivo, não um teste estatístico. O teste tem de 11% a 14% menos área de fissura que o treino e nenhuma foto armazenada em retrato; com 69 máscaras, parte dessa diferença pode ser só do sorteio.
 - **Tiles e escala 2× (lição 1.14):** 72% dos tiles do treino não têm fissura, e o desbalanceamento continua dentro dos tiles com fissura (mediana de 4,31%). O custo da escala 2× foi medido só no rótulo e só em área (A56); a perda de contraste das fissuras finas na foto reduzida não foi medida e é o que o experimento da Sprint 4b avalia. Os tiles são reproduzidos por hash na mesma máquina; a reprodução entre máquinas depende do Pillow 13.0.0 e só é provada no Colab.
+- **Números do S1 na validação (Sprint 3):** a rede escolheu a época e o limiar nas mesmas 69 fotos em que é medida (300 avaliações de Dice e 30 de clDice por seed), e o Frangi foi ajustado nelas; os dois números são otimistas, e o tamanho desse otimismo não foi medido. O critério 1 só é decidido no teste, uma única vez, na Sprint 4e (A86).
+- **Dois limiares no S1:** o clDice médio de 0,9442 é o do melhor limiar do clDice de cada seed (0,85, 0,95 e 0,85); no limiar do S1, 0,55, é 0,9428. O 0,95 é a borda da grade, e o máximo da seed 20261206 pode estar além dele (A86).
+- **O que as três seeds medem:** a amplitude de 0,0006 vem só dos pesos iniciais do decoder, da ordem dos lotes e do aumento. As três usam a mesma divisão, o mesmo encoder pré-treinado e as mesmas fotos; a variação por trocar as fotos de treino não foi medida, e a estabilidade entre seeds não é prova de generalização.
+- **Comparação com o Frangi:** a rede aprende com 320 máscaras, e o Frangi só ajusta poucos parâmetros; a comparação principal é sem limpeza dos dois lados (0,7958), e o Frangi com limpeza chega a 0,8458, sem que a rede tenha tido limpeza. A rede supera os dois na validação (A83, A86).
+- **Um só domínio:** treino e validação são do CCSD, com fissuras largas e contrastadas (A56). O desempenho em fotos de outra origem só é medido no S2DS, na Sprint 5. A `rgb/536.JPG`, da validação, tem uma foto quase igual no treino (A50); sem ela, o clDice médio da rede cai 0,0003 e o do Frangi, 0,0002.
+- **Onde a rede erra, duas hipóteses abertas:** nas fotos de menor recall e precisão, a diferença pode vir do gabarito (vão entre fissuras paralelas preenchido, fissuras finas omitidas) ou de uma previsão mais larga que o gabarito (R16, R19). Nenhuma foi testada. As 5 fotos de menor recall somam no máximo 26% do recall perdido, e as 8 fotos que a A85 cita pelo vermelho, no máximo 20% da precisão perdida (A87).
+- **Julgamento dos painéis da 3e:** um só juiz, sem segunda opinião; a lista da seleção tinha aparecido no terminal antes; e a legenda das cores ficou no terminal, não no painel. O Gui leu as cores como descrição da foto, e não como "quem marcou"; por isso as categorias, inclusive "sem erro relevante" em 17 de 20, não medem falta nem excesso da rede (A87). As 20 fotos são os extremos da validação, escolhidos por regra, e não uma amostra representativa.
+- **Teste de subajuste:** o ResNet-34 ficou fora com o Dice de treino em 0,9146 contra o mínimo de 0,90, margem de 0,015, numa só seed e em 69 fotos; o mínimo foi fixado antes, mas é uma convenção, e só a média foi gravada (A84, A87).
+- **Ambiente da escolha final do S1:** os três registros guardam o ambiente do Colab, e não o do computador local que mediu o clDice; as versões foram conferidas em 2026-12-24, dias depois (A86). As escolhas novas registram o próprio ambiente (A90).
+- **Retomada do treino:** as quedas foram simuladas em CPU, com uma rede minúscula e arquivos locais; o comportamento do Drive montado (arquivo que não chega ou chega pela metade) foi imitado, não observado. Na L4, só a retomada curta da sonda foi testada, e nenhum treino do S1 precisou retomar (A81, A88).
+- **Revisão independente da Sprint 3:** o revisor (Claude Code) não tinha o contexto do projeto, mas é da mesma família de modelos do autor do código, e pode ter os mesmos pontos cegos; só leu o código e os registros, sem abrir `data/` e sem rodar o projeto. Cada achado foi refeito antes de ser aceito; o que ele não viu continua sem ser visto (A86, A87).
 
 ## 7. Versões observadas
 
@@ -473,6 +500,16 @@ Python 3.12.15 (local); pytest 9.1.1; pre-commit 4.7.0; hooks: `pre-commit-hooks
 `ruff-pre-commit v0.17.1`, `nbstripout 0.9.1`; ações do CI: `checkout@v7`,
 `setup-python@v7`; CI: `torch==2.11.*` para CPU. Runtime do Colab de julho/2026 (fonte
 externa): Python 3.12.13, PyTorch 2.11.0, NumPy 2.0.2.
+
+Sprint 3, treino e sonda no Colab (runtime 2026.10,
+`release-colab-external-images_20261027-060057_RC00`): Python 3.13.16, NumPy 2.1.3,
+Pillow 13.0.0, torch 2.11.0+cu130, torchvision 0.26.0+cu130, CUDA 13.0, cuDNN
+`92700` (como o torch informa), GPU L4 (A81 e registros do S1).
+
+Sprint 3, escolha final e análise de erros no computador local (conferidas em
+2026-12-24): NumPy 2.5.4, SciPy 1.18.1, scikit-image 0.26.0, Pillow 13.0.0,
+torch 2.11.0+cpu, torchvision 0.26.0+cpu (A86). Revisão da Sprint 3: Claude Code
+v2.1.358, com o Opus 5.6.
 
 ## 8. Fechamento da Sprint 0 (2026-10-26)
 
@@ -654,3 +691,35 @@ usar `git --no-pager log --oneline -n 5`.
 6. A lição 5 da Sprint 1 vazou uma vez: a linha do `91ea521` esperou a rodada de 5,5 h e uma sessão nova, e a saída da falha provocada se perdeu; ela foi refeita e marcada como refeita. Regra nova: antes de uma rodada longa, a linha do último commit vai para o NOTES num commit próprio.
 7. Código é entregue sempre em arquivo completo, nunca em edições parciais (pedido do Gui em 2026-11-19), e todo nome de arquivo novo é conferido no repositório antes de ser proposto: `tests/test_registro_json.py` já existia, e o novo virou `tests/test_gravacao_json.py`.
 8. Estimativa de custo: a A66 (item 7) previa cerca de 2,5 h para mapas e grade; a rodada levou 5,5 h na CPU. A previsão revista antes de rodar (5 h) acertou. Rodadas longas pedem cache retomável e máquina sem suspensão.
+
+## 13. Sprint 3: Rede de referência (concluída em 2026-12-28)
+
+**3a, a U-Net (A68 a A70):** pré-registro da arquitetura antes de qualquer código (`4571bdf`); encoder ResNet-18 do ImageNet com decoder próprio de cinco blocos e subida por vizinho mais próximo, 14.328.081 parâmetros, testada em CPU (`2aef49f`); pesos do encoder baixados uma vez, com o prefixo do SHA-256 conferido e carga estrita das 120 chaves (`9e85c28` a `31f693a`).
+
+**3b, o treino (A71 a A79):** nove temas pré-registrados, cada um com os valores em `config/regras.py` antes do código: perda BCE + Dice somada no lote (A71), lotes meio a meio de tiles com e sem fissura (A72), 8 orientações exatas e brilho e contraste (A73), AdamW com cosseno em 30 épocas (A74), encoder congelado na época 1 e BatchNorms fixas (A75), sementes por coordenada (A76), `last` em duas cópias e três candidatos (A77), previsão com 50% de sobreposição (A78), e registro com regras de leitura das curvas (A79). O serviço de treino foi testado de ponta a ponta com queda e retomada idênticas (`62b3ea8`, `fc70751`).
+
+**3c, a sonda (A80 a A82):** regras de decisão escritas antes de abrir o Colab (`8a6684f`). Parte 1: L4 e T4 com custo previsto dentro do empate de 10%, e venceu a L4; corridas repetidas e retomada com os mesmos hashes (A81). A leitura dos tiles tomava 64% do passo na L4, e a leitura antecipada (`4fbfb32`) a tirou do caminho sem mudar um bit do resultado. Parte 2: época medida de 180 s, contra 361 s estimados, e 6,53 unidades por treino, contra 10,66 (A82).
+
+**3d, o S1 (A83, corrigida pela A86):** três treinos de 30 épocas, das seeds 20261205, 20261206 e 20261207, todos no commit `e0cf2a2`, na L4, em bfloat16, sem nenhuma retomada nem passo não finito. clDice de validação de 0,9442, 0,9445 e 0,9439 no melhor limiar do clDice de cada seed, média de 0,9442, contra 0,7958 do Frangi sem limpeza; no limiar do S1, 0,55, a média é 0,9428. Amplitude entre seeds de 0,0006, contra o máximo de 0,0364. Custo do S1: 19,74 unidades.
+
+**3e, a análise de erros (A84, A84a, A84b, A84c e A85, corrigida pela A87):** 20 fotos escolhidas por regra, painéis conferidos contra o cache e julgamento cego do Gui. Sem subajuste (Dice de treino de 0,9146, mínimo de 0,90). Das três propostas para a Sprint 4, só a resolução entra; o peso maior da classe fissura e o ResNet-34 ficam fora. Ficam abertas duas hipóteses para as diferenças entre a rede e o gabarito: gabarito impreciso ou previsão mais larga.
+
+**Revisão transversal (A86 a A90):** revisor independente (Claude Code, só leitura), em três blocos e 50 perguntas, com cada achado refeito antes de ser aceito. Nenhuma conclusão do S1 mudou. Corrigidos: o relato do S1 e da 3e (A86, A87); um defeito que tornava impossível retomar um treino depois de uma queda no fim da época (A88); oito regras da 3e sem teste que as distinguisse (A89); e o Dice dos finalistas, o limiar do clDice e o ambiente no registro da escolha final (A90).
+
+## 14. Fechamento da Sprint 3 (2026-12-28)
+
+**Gate do ARQUITETURA:** orçamento recalculado pela sonda e dentro do teto (A81, A82); S1 com três seeds e a variação entre elas medida (A83); análise de erros escrita (A85, com a A87); e revisão transversal com o Claude Code feita antes de fechar (A86 a A90). Gasto do projeto até aqui: 27,79 unidades, cerca de US$ 2,78 dos US$ 20 do teto. O teste do CCSD e o S2DS seguem selados: a revisão não achou caminho de treino, ajuste, escolha ou medida de desempenho que os leia. Suíte: de 1072 testes, mais 17 com torch, no fim da Sprint 2, para 1881, mais 134 com torch e 1 com os dados reais; 26 decisões datadas (A68 a A90, com A84a, A84b e A84c).
+
+**Lições aprendidas**
+
+1. Medir antes de gastar: a sonda custou 8,05 unidades e mostrou que o gargalo era a leitura, não a GPU. O custo previsto de cada treino caiu de 10,66 para 6,53 unidades, e a economia nos três treinos do S1 já cobriu a sonda.
+2. Todo número escrito em texto precisa de um teste que o refaça. O "69 de 69" da A85 valia para duas das três seeds, porque o Claude generalizou a tabela de uma só; na revisão, ele o conferiu de novo olhando só a primeira seed e o deu como certo. Hoje o placar por seed está travado (A89).
+3. Teste verde não prova que a regra está protegida: 10 trocas erradas passaram sem nenhuma falha, 8 delas pela suíte inteira, de mais de 1.800 testes (A87). Um teste só vale se o exemplo dele dá resposta diferente quando a regra está errada. Critério novo: para cada regra que decide algo, provocar a troca e ver o teste cair.
+4. Uma correção também precisa ser provocada antes de ser prometida. Para a retomada, o Claude disse que bastava inverter a ordem; a simulação mostrou que isso resolvia só metade, e outro caso só apareceu ao testar a solução (A88).
+5. Antes de escrever "boa parte", calcular o teto. A explicação das perdas pelo gabarito parecia forte até a conta mostrar que as fotos citadas somavam no máximo 26% e 20% delas (A87).
+6. Quem julga precisa de uma pergunta que combine com o que ele vê. Treze categorias e uma legenda fora do painel levaram o Gui a descrever a foto, enquanto a rubrica pedia para julgar a rede. As observações livres salvaram a informação. A ideia do Gui, uma pergunta com três respostas, fica para a próxima inspeção (seção 5).
+7. Congelar funcionou: as três seeds rodaram no mesmo commit, com o mesmo hash das regras, e os valores da 3e foram para um arquivo separado para não mudar esse hash. O preço aparece agora: `REGRAS` não aceita campo novo sem quebrar a leitura do que já existe.
+8. Um revisor sem o contexto acha o que o autor não vê, e também erra: um dos números dele veio de uma subtração com valores já arredondados. Vale a regra de refazer cada achado.
+9. O ambiente de quem testa esconde dependências: um teste passou com o torch instalado e derrubou a job core, que não o tem (`1159ef0`). Regra nova: testar cada pacote também num ambiente sem torch antes da entrega.
+10. Documento também envelhece: o README e a ARQUITETURA não mudavam desde a Sprint 0, e a ARQUITETURA descrevia proteções que não existem. Regra nova: conferir os dois no fechamento de cada Sprint.
+11. Os erros de previsão do Claude seguem na mesma direção, a do pessimismo: previu a época entre 255 e 361 s, e foram 180 s (A82), como já havia subestimado o clDice do Frangi na Sprint 2.
