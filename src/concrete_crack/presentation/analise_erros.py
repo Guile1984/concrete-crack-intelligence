@@ -97,7 +97,7 @@ from ..domain.grade import ConfiguracaoFrangi
 from ..domain.posprocessamento import binarizar
 from ..domain.registro_categorias import RegistroCategorias
 from ..infrastructure.arquivos import sha256_do_arquivo
-from ..infrastructure.cache_escolha_json import CacheEscolhaJson
+from ..infrastructure.cache_escolha_json import FORMATO_S1, CacheEscolhaJson
 from ..infrastructure.imagens import gravar_jpeg
 from ..infrastructure.registro_categorias_json import (
     gravar_registro_categorias,
@@ -118,7 +118,7 @@ from .sessao_categorias import (
 )
 from .treino import (
     caminho_registro_execucao,
-    chave_do_cache,
+    chave_do_cache_s1,
     cldice_final,
     fotos_para_medir,
     ler_s1,
@@ -186,7 +186,10 @@ def tabela_da_seed(
         for nome, sha in resultado.hashes_checkpoints.items()
     }
     cache = CacheEscolhaJson(
-        pasta_cache_escolha(raiz, experiment_id), chave_do_cache(REGRAS_V1), shas
+        pasta_cache_escolha(raiz, experiment_id),
+        chave_do_cache_s1(),
+        shas,
+        FORMATO_S1,
     )
     epoca = resultado.melhor_epoca
     avaliadas_por_foto: list[tuple[ImagemAvaliada, ...]] = []
@@ -536,8 +539,9 @@ def gerar_paineis(
     carregar = dict(fotos_para_medir(raiz, nomes) if fotos is None else fotos)
     cache = CacheEscolhaJson(
         pasta_cache_escolha(raiz, vencedor.experiment_id),
-        chave_do_cache(REGRAS_V1),
+        chave_do_cache_s1(),
         vencedor.shas,
+        FORMATO_S1,
     )
     if fabrica is None:
         fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
@@ -600,8 +604,9 @@ def medir_subajuste(
         fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
     cache = CacheEscolhaJson(
         pasta_local_do_treino(raiz, vencedor.experiment_id) / "cache_subajuste",
-        chave_do_cache(REGRAS_V1),
+        chave_do_cache_s1(),
         vencedor.shas,
+        FORMATO_S1,
     )
     avaliadas = avaliar_fotos(
         vencedor.candidato,

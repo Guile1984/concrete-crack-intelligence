@@ -21,6 +21,10 @@ import pytest
 from concrete_crack.config.regras import REGRAS
 from concrete_crack.domain import registro_execucao as rx
 from concrete_crack.domain.identidade_execucao import hash_das_regras
+from concrete_crack.infrastructure.cache_escolha_json import (
+    FORMATO_S1,
+    ITENS_DO_FORMATO_2,
+)
 from concrete_crack.infrastructure.registro_execucao_json import gravar_registro
 from concrete_crack.presentation.treino import (
     caminho_registro_execucao,
@@ -68,10 +72,21 @@ def concluir(tmp_path: Path, raiz: Path, seed: int, fabrica) -> None:
     escolher(raiz, experiment_id, destino, 190.0, fabrica=fabrica, fotos=fotos())
 
 
+def caches_no_formato_do_s1(raiz: Path) -> None:
+    """Tira dos caches o que os do S1 não guardaram (formato 1; A95)."""
+    for caminho in (raiz / "data" / "treinos").rglob("cache_escolha/*/*.json"):
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+        dados["formato"] = FORMATO_S1
+        for nome in ITENS_DO_FORMATO_2:
+            del dados["chave"][nome]
+        caminho.write_text(json.dumps(dados), encoding="utf-8")
+
+
 def raiz_com_s1(tmp_path: Path, fabricas) -> Path:
     raiz = montar_raiz(tmp_path)
     for seed, fabrica in zip(REGRAS.seeds_treino, fabricas, strict=True):
         concluir(tmp_path, raiz, seed, fabrica)
+    caches_no_formato_do_s1(raiz)
     return raiz
 
 

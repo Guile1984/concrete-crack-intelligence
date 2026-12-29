@@ -61,7 +61,7 @@ O ``sonda-epocas`` roda no computador local e faz a parte 2 da A80 sobre
 arquivos commitados, nunca sobre o Drive: o registro abandonado
 ``experiments/sonda_epocas_<gpu>.json`` da GPU do manifesto, a sonda dessa GPU
 (tiles e taxa) e o manifesto do ambiente. Confere que o registro é dessa GPU,
-dessa runtime e das regras de hoje, aplica a divergência, troca a época
+dessa runtime e das regras das sondas, aplica a divergência, troca a época
 estimada pela medida, refaz o orçamento com o saldo digitado e lista o que
 contraria as regras; não grava nada (passo 10w).
 
@@ -202,6 +202,7 @@ BIBLIOTECAS_DA_ESCOLHA = (
     "torch",
     "torchvision",
 )
+PRECISAO_DA_ESCOLHA = "float32"
 INTERVALO_PROGRESSO = 25
 
 # Contagens medidas antes de qualquer treino: tiles do treino (A53), com
@@ -1084,14 +1085,35 @@ def pasta_cache_escolha(raiz: Path, experiment_id: str) -> Path:
     return pasta_local_do_treino(raiz, experiment_id) / "cache_escolha"
 
 
-def chave_do_cache(regras: RegrasPreRegistradas) -> dict[str, object]:
-    """O que, além do candidato, define a medida guardada no cache (passo 11c)."""
+def _itens_legiveis(regras: RegrasPreRegistradas) -> dict[str, object]:
     return {
         "limiares": regras.limiares_frangi,
         "sobreposicao": regras.sobreposicao_previsao,
         "metodo_esqueleto": regras.metodo_esqueleto,
         "lado": regras.lado_tile_nativo,
-        "precisao": "float32",
+        "precisao": PRECISAO_DA_ESCOLHA,
+    }
+
+
+def chave_do_cache_s1() -> dict[str, object]:
+    """A chave dos caches do S1, no formato 1, com a versão 1 das regras (A95)."""
+    return _itens_legiveis(REGRAS_V1)
+
+
+def chave_do_cache(
+    raiz: Path, plano: Plano, ambiente: AmbienteEscolha
+) -> dict[str, object]:
+    """O que, além do candidato, define a medida guardada no cache (A95).
+
+    Os cinco primeiros itens já estão no hash das regras, menos a precisão;
+    ficam por serem legíveis.
+    """
+    return {
+        **_itens_legiveis(REGRAS),
+        "precisao": ambiente.precisao,
+        "hash_regras": plano.hash_regras,
+        "sha256_manifesto_pixels": sha256_do_arquivo(caminho_manifesto_pixels(raiz)),
+        "versoes": dict(ambiente.versoes),
     }
 
 
@@ -1107,7 +1129,7 @@ def ambiente_da_escolha(raiz: Path) -> AmbienteEscolha:
         versoes[nome] = importlib.metadata.version(nome)
     return AmbienteEscolha(
         commit=commit,
-        precisao=str(chave_do_cache(REGRAS)["precisao"]),
+        precisao=PRECISAO_DA_ESCOLHA,
         sobreposicao=REGRAS.sobreposicao_previsao,
         versoes=versoes,
     )
@@ -1249,6 +1271,8 @@ def escolher(
     Raises:
         RuntimeError: Se houver mudanças não commitadas em ``src/``, antes de
             qualquer previsão.
+        ValueError: Se o cache de uma escolha interrompida for de outra medida
+            (A95).
     """
     registro = registro_para_escolha(raiz, experiment_id, copia, saldo_depois)
     if ambiente is None:
@@ -1265,7 +1289,9 @@ def escolher(
         fabrica = FabricaCandidatosTorch(guarda, REGRAS)
     shas = {c.epoca: fabrica.sha256(c.epoca) for c in candidatos}
     cache = CacheEscolhaJson(
-        pasta_cache_escolha(raiz, experiment_id), chave_do_cache(REGRAS), shas
+        pasta_cache_escolha(raiz, experiment_id),
+        chave_do_cache(raiz, registro.plano, ambiente),
+        shas,
     )
     medidas = medir_finalistas(
         candidatos,

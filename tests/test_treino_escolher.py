@@ -14,15 +14,18 @@ diferentes com o Dice de época, que cresce até a 30 (A90).
 """
 
 import dataclasses
+import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from concrete_crack.config.caminhos import caminho_manifesto_pixels
 from concrete_crack.config.regras import REGRAS
 from concrete_crack.domain import registro_execucao as rx
 from concrete_crack.domain.cabecalho_execucao import AmbienteEscolha
 from concrete_crack.domain.candidatos import Candidato, atualizar_candidatos
+from concrete_crack.infrastructure.arquivos import sha256_do_arquivo
 from concrete_crack.infrastructure.registro_execucao_json import (
     gravar_registro,
     ler_registro,
@@ -155,6 +158,97 @@ def test_escolher_guarda_o_cache_na_pasta_local(tmp_path: Path) -> None:
         "rgb__001.jpg.json",
         "rgb__019.jpg.json",
     ]
+
+
+class Queda(Exception):
+    """A interrupção de brinquedo, no meio da escolha."""
+
+
+def fotos_com_queda_na_segunda() -> list:
+    primeira, (nome, _) = fotos()
+
+    def cair():
+        raise Queda
+
+    return [primeira, (nome, cair)]
+
+
+def interromper(tmp_path: Path) -> tuple[Path, Path]:
+    """Uma escolha que cai na segunda foto do primeiro candidato, o e30."""
+    raiz, copia = preparar(tmp_path)
+    with pytest.raises(Queda):
+        escolher(
+            raiz,
+            ID,
+            copia,
+            SALDO_DEPOIS,
+            fabrica=Fabrica(),
+            fotos=fotos_com_queda_na_segunda(),
+        )
+    pasta = pasta_local_do_treino(raiz, ID) / "cache_escolha"
+    assert [p.name for p in pasta.rglob("*.json")] == ["rgb__001.jpg.json"]
+    return raiz, copia
+
+
+def test_cache_novo_leva_a_chave_completa(tmp_path: Path) -> None:
+    raiz, _ = interromper(tmp_path)
+    pasta = pasta_local_do_treino(raiz, ID) / "cache_escolha"
+    dados = json.loads((pasta / "e30" / "rgb__001.jpg.json").read_text("utf-8"))
+    plano = ler_registro(caminho_registro_execucao(raiz, ID)).plano
+    assert dados["formato"] == 2
+    assert dados["chave"] == {
+        "limiares": list(REGRAS.limiares_frangi),
+        "sobreposicao": 0.5,
+        "metodo_esqueleto": "zhang",
+        "lado": 512,
+        "precisao": "float32",
+        "hash_regras": plano.hash_regras,
+        "sha256_manifesto_pixels": sha256_do_arquivo(caminho_manifesto_pixels(raiz)),
+        "versoes": {"python": "3.12", "scikit-image": "0.26.0"},
+    }
+
+
+def test_escolha_interrompida_continua_do_cache(tmp_path: Path) -> None:
+    raiz, copia = interromper(tmp_path)
+    do_cache: list[bool] = []
+    escolher(
+        raiz,
+        ID,
+        copia,
+        SALDO_DEPOIS,
+        progresso=lambda *andamento: do_cache.append(andamento[-1]),
+        fabrica=Fabrica(),
+        fotos=fotos(),
+    )
+    assert do_cache == [True, False, False, False, False, False]
+
+
+def test_biblioteca_atualizada_no_meio_para_a_escolha(tmp_path: Path) -> None:
+    raiz, copia = interromper(tmp_path)
+    novo = dataclasses.replace(
+        AMBIENTE_ESCOLHA, versoes={"python": "3.12", "scikit-image": "0.27.0"}
+    )
+    trecho = r"versoes.scikit-image \(gravado 0.26.0, agora 0.27.0\)"
+    with pytest.raises(ValueError, match=trecho):
+        escolher_real(
+            raiz,
+            ID,
+            copia,
+            SALDO_DEPOIS,
+            fabrica=Fabrica(),
+            fotos=fotos(),
+            ambiente=novo,
+        )
+    registro = ler_registro(caminho_registro_execucao(raiz, ID))
+    assert registro.andamento.status == rx.PLANEJADO
+
+
+def test_manifesto_de_pixels_trocado_no_meio_para_a_escolha(tmp_path: Path) -> None:
+    raiz, copia = interromper(tmp_path)
+    manifesto = caminho_manifesto_pixels(raiz)
+    manifesto.write_bytes(manifesto.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="chave.sha256_manifesto_pixels"):
+        escolher(raiz, ID, copia, SALDO_DEPOIS, fabrica=Fabrica(), fotos=fotos())
 
 
 def test_registro_ja_concluido_nao_se_reabre(tmp_path: Path) -> None:
