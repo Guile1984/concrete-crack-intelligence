@@ -3,6 +3,30 @@
 import math
 from dataclasses import dataclass
 
+_UNICO_IMPLEMENTADO: tuple[tuple[str, object, str], ...] = (
+    (
+        "metrica_candidatos_checkpoint",
+        "dice",
+        "os candidatos são ranqueados pelo Dice de cada época (A77)",
+    ),
+    (
+        "metrica_escolha_checkpoint",
+        "cldice",
+        "a escolha final é pelo maior clDice (A77)",
+    ),
+    (
+        "lotes_estratificados",
+        True,
+        "todo lote leva a mesma proporção de tiles com e sem fissura (A72)",
+    ),
+    (
+        "tamanho_minimo_selecao_s1",
+        0,
+        "a seleção dos checkpoints não limpa componentes (A77)",
+    ),
+)
+"""Campos que o código não lê: o único valor aceito e o que ele faz (A94)."""
+
 
 @dataclass(frozen=True, slots=True)
 class RegrasPreRegistradas:
@@ -888,6 +912,18 @@ class RegrasPreRegistradas:
             raise ValueError(
                 "As épocas da sonda devem ter de 1 a menos que o número de épocas."
             )
+        self._validar_implementados()
+
+    def _validar_implementados(self) -> None:
+        """Recusa o valor que o código não segue, para o registro não mentir (A94)."""
+        for nome, unico, comportamento in _UNICO_IMPLEMENTADO:
+            valor = getattr(self, nome)
+            if type(valor) is not type(unico) or valor != unico:
+                raise ValueError(
+                    f"{nome} = {valor!r} não está implementado; só vale {unico!r}: "
+                    f"{comportamento}. Outro valor mudaria o hash e o registro, e "
+                    "não o resultado."
+                )
 
 
 REGRAS_V1 = RegrasPreRegistradas()
