@@ -18,6 +18,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 from ..config.caminhos import (
     caminho_indice_tiles,
     caminho_manifesto_arquivos,
@@ -27,6 +29,7 @@ from ..config.caminhos import (
 from ..config.regras import REGRAS
 from ..domain.alinhamento import marcar_fissura
 from ..domain.divisao import TREINO
+from ..domain.indice_tiles import FotoIndexada
 from ..domain.sobrevivencia import comparar, fissura_por_tile, ida_e_volta, quartis
 from ..infrastructure.arquivos import sha256_do_arquivo
 from ..infrastructure.imagens import ler_cinza
@@ -79,6 +82,44 @@ class MedicaoTiles:
     regras: tuple[ResultadoRegra, ...]
 
 
+def mascaras_do_treino(
+    raiz: Path, fonte_id: str
+) -> tuple[list[FotoIndexada], int, Callable[[FotoIndexada], np.ndarray]]:
+    """As fotos do treino no índice, o lado do tile nativo e o leitor da máscara.
+
+    O leitor binariza pela A41 e confere o tamanho contra o índice.
+
+    Raises:
+        FileNotFoundError: Se faltar o índice, a divisão ou o manifesto.
+        ValueError: Se o índice for de outra fonte ou não vier da divisão e do
+            manifesto atuais.
+    """
+    indice = carregar_indice_tiles(caminho_indice_tiles(raiz))
+    if indice.fonte_id != fonte_id:
+        raise ValueError(f"O índice de tiles é da fonte {indice.fonte_id!r}.")
+    if indice.sha256_split != sha256_do_arquivo(caminho_split(raiz)):
+        raise ValueError("A divisão mudou desde a gravação do índice de tiles.")
+    manifesto = caminho_manifesto_arquivos(raiz, fonte_id)
+    if indice.sha256_manifesto != sha256_do_arquivo(manifesto):
+        raise ValueError("O manifesto de arquivos mudou desde o índice de tiles.")
+    mascara_de = {foto: mascara for mascara, foto in parear_fonte(raiz, fonte_id).pares}
+    pasta = pasta_dados_brutos(raiz, fonte_id)
+
+    def ler(item: FotoIndexada) -> np.ndarray:
+        mascara = marcar_fissura(
+            ler_cinza(pasta / mascara_de[item.foto], 1), REGRAS.limiar_binarizacao
+        )
+        if mascara.shape != (item.altura, item.largura):
+            raise ValueError(
+                f"{item.foto}: a máscara tem {mascara.shape}, e o índice registra "
+                f"{(item.altura, item.largura)}."
+            )
+        return mascara
+
+    treino = [foto for foto in indice.fotos if foto.conjunto == TREINO]
+    return treino, dict(indice.escalas)[1], ler
+
+
 def medir_tiles(
     raiz: Path,
     fonte_id: str,
@@ -100,20 +141,9 @@ def medir_tiles(
         ValueError: Se o índice não vier da divisão e do manifesto atuais ou
             se alguma máscara não tiver o tamanho do índice.
     """
-    indice = carregar_indice_tiles(caminho_indice_tiles(raiz))
-    if indice.fonte_id != fonte_id:
-        raise ValueError(f"O índice de tiles é da fonte {indice.fonte_id!r}.")
-    if indice.sha256_split != sha256_do_arquivo(caminho_split(raiz)):
-        raise ValueError("A divisão mudou desde a gravação do índice de tiles.")
-    manifesto = caminho_manifesto_arquivos(raiz, fonte_id)
-    if indice.sha256_manifesto != sha256_do_arquivo(manifesto):
-        raise ValueError("O manifesto de arquivos mudou desde o índice de tiles.")
-    mascara_de = {foto: mascara for mascara, foto in parear_fonte(raiz, fonte_id).pares}
-    pasta = pasta_dados_brutos(raiz, fonte_id)
-    lado = dict(indice.escalas)[1]
+    treino, lado, ler = mascaras_do_treino(raiz, fonte_id)
     fator = REGRAS.fator_escala_reduzida
     regras = REGRAS.regras_mascara_reduzida
-    treino = [foto for foto in indice.fotos if foto.conjunto == TREINO]
     contagens: list[int] = []
     sem_fissura = 0
     somas = {regra: [0, 0, 0] for regra in regras}
@@ -121,14 +151,7 @@ def medir_tiles(
         regra: ([], []) for regra in regras
     }
     for numero, item in enumerate(treino, start=1):
-        mascara = marcar_fissura(
-            ler_cinza(pasta / mascara_de[item.foto], 1), REGRAS.limiar_binarizacao
-        )
-        if mascara.shape != (item.altura, item.largura):
-            raise ValueError(
-                f"{item.foto}: a máscara tem {mascara.shape}, e o índice registra "
-                f"{(item.altura, item.largura)}."
-            )
+        mascara = ler(item)
         nativa = item.grades[0]
         contagens.extend(fissura_por_tile(mascara, nativa.xs, nativa.ys, lado))
         for regra in regras:

@@ -7,7 +7,7 @@ cada pixel reduzido num bloco de fator x fator, para comparar com o original
 na resolução nativa (A52, item 5).
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -35,8 +35,8 @@ def fissura_por_tile(
     return [int(recortar(mascara, x, y, lado).sum()) for y in ys for x in xs]
 
 
-def ida_e_volta(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
-    """Reduz a máscara, aplica a regra e amplia de volta à escala nativa.
+def reduzir_mascara(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
+    """Reduz a máscara e a traz de volta ao binário pela regra.
 
     Args:
         mascara: Máscara booleana na escala nativa.
@@ -45,7 +45,7 @@ def ida_e_volta(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
             ``"qualquer"`` (pelo menos um pixel do bloco é fissura).
 
     Returns:
-        Máscara booleana do mesmo tamanho da original.
+        Máscara booleana com altura e largura divididas pelo fator.
 
     Raises:
         ValueError: Se a regra for desconhecida, a máscara não for booleana ou
@@ -55,12 +55,50 @@ def ida_e_volta(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
         raise ValueError("A máscara deve ser booleana.")
     contagem = somar_blocos(mascara, fator)
     if regra == MAIORIA:
-        reduzida = 2 * contagem >= fator * fator
-    elif regra == QUALQUER:
-        reduzida = contagem >= 1
-    else:
-        raise ValueError(f"Regra desconhecida: {regra!r}.")
+        return 2 * contagem >= fator * fator
+    if regra == QUALQUER:
+        return contagem >= 1
+    raise ValueError(f"Regra desconhecida: {regra!r}.")
+
+
+def ida_e_volta(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
+    """Reduz a máscara, aplica a regra e a amplia repetindo cada pixel (A56).
+
+    Numa máscara binária e com fator 2, repetir dá o mesmo que ampliar pela
+    interpolação bilinear e aplicar o limiar 0,5, porque o próprio pixel pesa
+    0,5625 na média (A98).
+
+    Args:
+        mascara: Máscara booleana na escala nativa.
+        fator: Fator de redução.
+        regra: A regra de ``reduzir_mascara``.
+
+    Returns:
+        Máscara booleana do mesmo tamanho da original.
+
+    Raises:
+        ValueError: Como em ``reduzir_mascara``.
+    """
+    reduzida = reduzir_mascara(mascara, fator, regra)
     return np.repeat(np.repeat(reduzida, fator, axis=0), fator, axis=1)
+
+
+def escolher_regra(cldice_medio: Mapping[str, float], ganho_minimo: float) -> str:
+    """A regra da máscara reduzida, pelo critério da A98 (item 3).
+
+    Args:
+        cldice_medio: clDice médio da ida e volta com cada regra.
+        ganho_minimo: Quanto a "qualquer" tem de ganhar para substituir a
+            "maioria", que altera menos a largura.
+
+    Returns:
+        ``"qualquer"`` se o ganho for pelo menos o mínimo; senão, ``"maioria"``.
+
+    Raises:
+        KeyError: Se faltar uma das duas regras.
+    """
+    ganho = cldice_medio[QUALQUER] - cldice_medio[MAIORIA]
+    return QUALQUER if ganho >= ganho_minimo else MAIORIA
 
 
 @dataclass(frozen=True, slots=True)
