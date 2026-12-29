@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from concrete_crack.config.regras import REGRAS
+from concrete_crack.config.regras import REGRAS, REGRAS_V1
 from concrete_crack.domain import cabecalho_execucao as cx
 from concrete_crack.domain import registro_execucao as rx
 from concrete_crack.domain.candidatos import Candidato, Finalista
@@ -91,8 +91,8 @@ def andamento(status: str, n_linhas: int = 0) -> rx.Andamento:
     return rx.Andamento(status, tuple(linha(e) for e in range(1, n_linhas + 1)), ())
 
 
-def test_regras_tem_126_campos_e_o_plano_aceita_a_copia() -> None:
-    assert len(regras_como_no_json()) == 126
+def test_versao_1_tem_126_campos_e_o_plano_aceita_a_copia_da_atual() -> None:
+    assert len(dataclasses.asdict(REGRAS_V1)) == 126
     assert plano().seed == REGRAS.seeds_treino[0]
 
 

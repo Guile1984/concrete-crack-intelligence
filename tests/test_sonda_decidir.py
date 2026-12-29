@@ -16,6 +16,7 @@ import pytest
 from concrete_crack.presentation.treino import (
     caminho_sonda_commitada,
     decidir_sonda,
+    ler_sondas,
     main,
 )
 
@@ -86,11 +87,13 @@ def test_sondas_que_nao_se_comparam_sao_recusadas(
         decidir_sonda(raiz, SALDO)
 
 
-def test_regras_de_hoje_diferentes_das_sondas_sao_recusadas(tmp_path: Path) -> None:
+def test_sondas_de_versao_desconhecida_sao_recusadas(tmp_path: Path) -> None:
     raiz = montar_raiz(tmp_path)
     for gpu in ("T4", "L4"):
         alterar(raiz, gpu, hash_regras="c" * 64)
-    with pytest.raises(ValueError, match="regras de hoje"):
+    with pytest.raises(ValueError, match="não é de nenhuma das versões"):
+        ler_sondas(raiz)
+    with pytest.raises(ValueError, match="não é de nenhuma das versões"):
         decidir_sonda(raiz, SALDO)
 
 

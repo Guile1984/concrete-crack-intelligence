@@ -66,7 +66,7 @@ from pathlib import Path
 import numpy as np
 
 from ..config.caminhos import caminho_grade_frangi, caminho_split
-from ..config.regras import REGRAS
+from ..config.regras import REGRAS_V1
 from ..config.regras_analise_erros import (
     CATEGORIA_FINA,
     CATEGORIA_GABARITO,
@@ -186,7 +186,7 @@ def tabela_da_seed(
         for nome, sha in resultado.hashes_checkpoints.items()
     }
     cache = CacheEscolhaJson(
-        pasta_cache_escolha(raiz, experiment_id), chave_do_cache(), shas
+        pasta_cache_escolha(raiz, experiment_id), chave_do_cache(REGRAS_V1), shas
     )
     epoca = resultado.melhor_epoca
     avaliadas_por_foto: list[tuple[ImagemAvaliada, ...]] = []
@@ -198,7 +198,7 @@ def tabela_da_seed(
                 f"{experiment_id}; rode o escolher desse treino."
             )
         avaliadas_por_foto.append(avaliadas)
-    limiares = REGRAS.limiares_frangi
+    limiares = REGRAS_V1.limiares_frangi
     vencedor = next(
         f.candidato for f in resultado.finalistas if f.candidato.epoca == epoca
     )
@@ -242,7 +242,7 @@ def gravar_tabela_rede(tabelas: Sequence[TabelaSeed], destino: Path) -> None:
     """Grava as tabelas em JSON, com ``null`` onde a métrica não tem definição."""
     dados = {
         "formato": FORMATO_TABELA,
-        "limiares": list(REGRAS.limiares_frangi),
+        "limiares": list(REGRAS_V1.limiares_frangi),
         "seeds": [asdict(t) for t in tabelas],
     }
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -324,7 +324,7 @@ def tabela_do_frangi(
     fotos: Sequence[str],
     ler_gabarito: Callable[[str], np.ndarray],
     mapas: MapasPorEscala,
-    referencia: float = REGRAS.cldice_frangi_sem_limpeza,
+    referencia: float = REGRAS_V1.cldice_frangi_sem_limpeza,
     progresso: Callable[[int, int], None] | None = None,
 ) -> TabelaFrangi:
     """Mede, foto a foto, o Frangi sem limpeza da referência da A79.
@@ -346,8 +346,8 @@ def tabela_do_frangi(
         ler_gabarito,
         mapas,
         [configuracao],
-        REGRAS.conectividade_componentes,
-        REGRAS.metodo_esqueleto,
+        REGRAS_V1.conectividade_componentes,
+        REGRAS_V1.metodo_esqueleto,
         progresso,
     )
     _, imagens = avaliacao.por_configuracao[0]
@@ -504,7 +504,9 @@ def _fabrica_na_cpu(raiz: Path, experiment_id: str) -> FabricaSegmentadores:
     from ..infrastructure.escolha_torch import FabricaCandidatosTorch
 
     pasta = pasta_local_do_treino(raiz, experiment_id) / "checkpoints"
-    return FabricaCandidatosTorch(GuardaCheckpoints(pasta, REGRAS.copias_last), REGRAS)
+    return FabricaCandidatosTorch(
+        GuardaCheckpoints(pasta, REGRAS_V1.copias_last), REGRAS_V1
+    )
 
 
 def gerar_paineis(
@@ -534,7 +536,7 @@ def gerar_paineis(
     carregar = dict(fotos_para_medir(raiz, nomes) if fotos is None else fotos)
     cache = CacheEscolhaJson(
         pasta_cache_escolha(raiz, vencedor.experiment_id),
-        chave_do_cache(),
+        chave_do_cache(REGRAS_V1),
         vencedor.shas,
     )
     if fabrica is None:
@@ -557,7 +559,7 @@ def gerar_paineis(
         imagem, gabarito = carregar[foto]()
         mapa = segmentador.mapear(imagem)
         refeitas = avaliar_mapa(
-            foto, mapa, gabarito, REGRAS.limiares_frangi, REGRAS.metodo_esqueleto
+            foto, mapa, gabarito, REGRAS_V1.limiares_frangi, REGRAS_V1.metodo_esqueleto
         )
         if refeitas != guardadas:
             raise ValueError(
@@ -598,7 +600,7 @@ def medir_subajuste(
         fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
     cache = CacheEscolhaJson(
         pasta_local_do_treino(raiz, vencedor.experiment_id) / "cache_subajuste",
-        chave_do_cache(),
+        chave_do_cache(REGRAS_V1),
         vencedor.shas,
     )
     avaliadas = avaliar_fotos(
@@ -606,11 +608,11 @@ def medir_subajuste(
         fotos,
         fabrica,
         cache,
-        REGRAS.limiares_frangi,
-        REGRAS.metodo_esqueleto,
+        REGRAS_V1.limiares_frangi,
+        REGRAS_V1.metodo_esqueleto,
         progresso,
     )
-    i = REGRAS.limiares_frangi.index(vencedor.limiar)
+    i = REGRAS_V1.limiares_frangi.index(vencedor.limiar)
     resultado = resumir_subajuste(
         [a[i] for a in avaliadas], REGRAS_ERROS.dice_minimo_treino
     )

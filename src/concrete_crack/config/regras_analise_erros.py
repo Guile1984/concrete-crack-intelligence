@@ -2,8 +2,9 @@
 
 Ficam fora do ``REGRAS`` de propósito: os registros do S1 guardam o hash
 ``d4d15f29…`` do ``REGRAS``, e acrescentar campos a ele mudaria esse hash e
-faria o ``escolher`` recusar os registros do S1 (A84). É um versionamento
-pequeno, à espera do mecanismo previsto para antes da Sprint 4.
+faria o ``escolher`` recusar os registros do S1 (A84). Desde a A93, as regras
+novas entram numa versão nova do ``REGRAS``; estas continuam aqui, porque a 3e
+já está encerrada com elas.
 
 Alterar qualquer valor exige editar o teste de trava
 (``tests/test_regras_analise_erros.py``) e registrar a decisão no NOTES.md.

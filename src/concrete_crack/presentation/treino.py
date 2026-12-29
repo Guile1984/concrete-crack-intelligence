@@ -112,7 +112,12 @@ from ..config.caminhos import (
     pasta_modelos,
     pasta_tiles,
 )
-from ..config.regras import REGRAS
+from ..config.regras import (
+    REGRAS,
+    REGRAS_V1,
+    VERSOES_REGRAS,
+    RegrasPreRegistradas,
+)
 from ..domain import registro_execucao as rx
 from ..domain.cabecalho_execucao import (
     Ambiente,
@@ -146,6 +151,7 @@ from ..domain.sonda import (
     decidir,
 )
 from ..domain.tiles_treino import ids_do_treino, separar_por_fissura
+from ..domain.versoes_regras import conferir_versoes, versao_do_hash
 from ..infrastructure.ambiente_treino_json import (
     AmbienteTreino,
     gravar_ambiente,
@@ -272,9 +278,11 @@ def planejar(
         FileExistsError: Se o registro já existir.
         FileNotFoundError: Se faltar a ficha, o manifesto ou o split.
         ValueError: Se a seed não for uma das pré-registradas, o split não
-            for do manifesto atual, ou o plano for inválido (identificador,
-            textos vazios).
+            for do manifesto atual, o plano for inválido (identificador,
+            textos vazios), ou a versão atual das regras não só acrescentar
+            campos à anterior (A93).
     """
+    conferir_versoes(VERSOES_REGRAS)
     destino = caminho_registro_execucao(raiz, experiment_id)
     if destino.exists():
         raise FileExistsError(
@@ -311,8 +319,19 @@ def planejar(
     return registro
 
 
+def regras_do_registro(hash_regras: str) -> RegrasPreRegistradas:
+    """A versão das regras com que um registro rodou, para lê-lo (A93).
+
+    Raises:
+        ValueError: Se o hash não for de nenhuma versão conhecida.
+    """
+    return versao_do_hash(hash_regras, VERSOES_REGRAS)
+
+
 def conferir_regras(plano: Plano) -> None:
     """Exige que as regras do código sejam as da cópia no plano.
+
+    Vale para o que é novo (rodar e escolher): só a versão atual serve (A93).
 
     Raises:
         ValueError: Se o hash de ``REGRAS`` for outro.
@@ -893,21 +912,21 @@ def caminho_sonda_commitada(raiz: Path, gpu: str) -> Path:
     return raiz / "experiments" / f"sonda_{gpu.lower()}.json"
 
 
-def criterios_da_sonda() -> CriteriosSonda:
-    """Os critérios da decisão, todos de ``REGRAS`` e das contagens medidas."""
+def criterios_da_sonda(regras: RegrasPreRegistradas) -> CriteriosSonda:
+    """Os critérios da decisão, todos das regras da sonda e das contagens medidas."""
     return CriteriosSonda(
         passos_por_epoca=LOTES_POR_EPOCA,
-        n_epocas=REGRAS.n_epocas,
-        treinos=REGRAS.treinos_previstos,
-        ganho_minimo=REGRAS.ganho_minimo_precisao,
-        fracao_maxima_memoria=REGRAS.fracao_maxima_memoria,
-        fracao_maxima_leitura=REGRAS.fracao_maxima_leitura,
-        gpu_preferida=REGRAS.gpu_preferida,
-        diferenca_empate=REGRAS.diferenca_empate_gpu,
-        teto_unidades=REGRAS.teto_unidades,
-        fracao_margem=REGRAS.fracao_margem_orcamento,
-        precisao_por_gpu=dict(REGRAS.precisao_por_gpu),
-        modo_deterministico=REGRAS.modo_deterministico,
+        n_epocas=regras.n_epocas,
+        treinos=regras.treinos_previstos,
+        ganho_minimo=regras.ganho_minimo_precisao,
+        fracao_maxima_memoria=regras.fracao_maxima_memoria,
+        fracao_maxima_leitura=regras.fracao_maxima_leitura,
+        gpu_preferida=regras.gpu_preferida,
+        diferenca_empate=regras.diferenca_empate_gpu,
+        teto_unidades=regras.teto_unidades,
+        fracao_margem=regras.fracao_margem_orcamento,
+        precisao_por_gpu=dict(regras.precisao_por_gpu),
+        modo_deterministico=regras.modo_deterministico,
     )
 
 
@@ -917,15 +936,14 @@ def ler_sondas(raiz: Path) -> list[RegistroSonda]:
     Raises:
         FileNotFoundError: Se faltar a sonda de alguma GPU.
         ValueError: Se as sondas não forem comparáveis (commit, regras ou
-            runtime diferentes, tiles não regenerados), ou se as regras de
-            hoje não forem as delas.
+            runtime diferentes, tiles não regenerados), ou se as regras delas
+            não forem de nenhuma versão conhecida (A93).
     """
     registros = [ler_sonda(caminho_sonda_commitada(raiz, gpu)) for gpu in GPUS.values()]
     for campo in ("commit", "hash_regras", "runtime_colab"):
         if len({getattr(r, campo) for r in registros}) != 1:
             raise ValueError(f"As sondas têm {campo} diferentes; não se comparam.")
-    if registros[0].hash_regras != hash_das_regras(dataclasses.asdict(REGRAS)):
-        raise ValueError("As regras de hoje não são as das sondas.")
+    regras_do_registro(registros[0].hash_regras)
     sem_tiles = [r.gpu for r in registros if not r.tiles_regenerados]
     if sem_tiles:
         raise ValueError(
@@ -933,6 +951,12 @@ def ler_sondas(raiz: Path) -> list[RegistroSonda]:
             "deles ficaria fora da previsão."
         )
     return registros
+
+
+def teto_do_plano(raiz: Path) -> float:
+    """As unidades que o plano pode ocupar, pelas regras das sondas (A80, A93)."""
+    regras = regras_do_registro(ler_sondas(raiz)[0].hash_regras)
+    return regras.teto_unidades * regras.fracao_margem_orcamento
 
 
 def decidir_sonda(raiz: Path, saldo: float) -> DecisaoSonda:
@@ -959,7 +983,7 @@ def decidir_sonda(raiz: Path, saldo: float) -> DecisaoSonda:
         )
     return decidir(
         [r.medicao() for r in registros],
-        criterios_da_sonda(),
+        criterios_da_sonda(regras_do_registro(registros[0].hash_regras)),
         primeira.unidades_antes - saldo,
     )
 
@@ -1011,8 +1035,9 @@ def avaliar_sonda_epocas(raiz: Path, saldo: float) -> AvaliacaoEpocas:
     Raises:
         FileNotFoundError: Se faltar o manifesto, uma sonda ou o registro.
         ValueError: Se as sondas não se compararem, se o registro não estiver
-            "abandonado", for de outra GPU, runtime ou regras, tiver menos de
-            2 épocas, ou se o saldo passar do saldo antes da parte 2.
+            "abandonado", for de outra GPU ou runtime, tiver regras que não
+            são as das sondas ou menos de 2 épocas, ou se o saldo passar do
+            saldo antes da parte 2.
     """
     ambiente = ambiente_escolhido(raiz)
     sondas = ler_sondas(raiz)
@@ -1030,8 +1055,8 @@ def avaliar_sonda_epocas(raiz: Path, saldo: float) -> AvaliacaoEpocas:
             f"A parte 2 rodou na {sessao.gpu} com a runtime {sessao.runtime_colab}, "
             f"e o manifesto fixou a {ambiente.gpu} com a {ambiente.runtime_colab}."
         )
-    if registro.plano.hash_regras != hash_das_regras(dataclasses.asdict(REGRAS)):
-        raise ValueError("As regras de hoje não são as do plano da parte 2.")
+    if registro.plano.hash_regras != sondas[0].hash_regras:
+        raise ValueError("As regras do plano da parte 2 não são as das sondas.")
     if len(registro.andamento.epocas) < 2:
         raise ValueError("A parte 2 precisa de pelo menos 2 épocas no registro.")
     if saldo > sessao.unidades_antes:
@@ -1044,7 +1069,7 @@ def avaliar_sonda_epocas(raiz: Path, saldo: float) -> AvaliacaoEpocas:
     return avaliar_epocas(
         registro.andamento.epocas,
         sonda.medicao(),
-        criterios_da_sonda(),
+        criterios_da_sonda(regras_do_registro(registro.plano.hash_regras)),
         primeira.unidades_antes - saldo,
     )
 
@@ -1059,13 +1084,13 @@ def pasta_cache_escolha(raiz: Path, experiment_id: str) -> Path:
     return pasta_local_do_treino(raiz, experiment_id) / "cache_escolha"
 
 
-def chave_do_cache() -> dict[str, object]:
+def chave_do_cache(regras: RegrasPreRegistradas) -> dict[str, object]:
     """O que, além do candidato, define a medida guardada no cache (passo 11c)."""
     return {
-        "limiares": REGRAS.limiares_frangi,
-        "sobreposicao": REGRAS.sobreposicao_previsao,
-        "metodo_esqueleto": REGRAS.metodo_esqueleto,
-        "lado": REGRAS.lado_tile_nativo,
+        "limiares": regras.limiares_frangi,
+        "sobreposicao": regras.sobreposicao_previsao,
+        "metodo_esqueleto": regras.metodo_esqueleto,
+        "lado": regras.lado_tile_nativo,
         "precisao": "float32",
     }
 
@@ -1082,23 +1107,23 @@ def ambiente_da_escolha(raiz: Path) -> AmbienteEscolha:
         versoes[nome] = importlib.metadata.version(nome)
     return AmbienteEscolha(
         commit=commit,
-        precisao=str(chave_do_cache()["precisao"]),
+        precisao=str(chave_do_cache(REGRAS)["precisao"]),
         sobreposicao=REGRAS.sobreposicao_previsao,
         versoes=versoes,
     )
 
 
-def parametros_leitura() -> ParametrosLeitura:
-    """Os números das regras de leitura da A79, tirados de ``REGRAS``."""
+def parametros_leitura(regras: RegrasPreRegistradas) -> ParametrosLeitura:
+    """Os números das regras de leitura da A79, tirados das regras do registro."""
     return ParametrosLeitura(
-        queda_minima=REGRAS.queda_minima_curva,
-        distancia_minima_pico_fim=REGRAS.distancia_minima_pico_fim,
-        epocas_pico_tardio=REGRAS.epocas_pico_tardio,
-        janela_treino_curto=REGRAS.janela_treino_curto,
-        janela_plato=REGRAS.janela_plato,
-        queda_relativa_plato=REGRAS.queda_relativa_plato,
-        cldice_referencia=REGRAS.cldice_frangi_sem_limpeza,
-        amplitude_maxima=REGRAS.amplitude_maxima_seeds,
+        queda_minima=regras.queda_minima_curva,
+        distancia_minima_pico_fim=regras.distancia_minima_pico_fim,
+        epocas_pico_tardio=regras.epocas_pico_tardio,
+        janela_treino_curto=regras.janela_treino_curto,
+        janela_plato=regras.janela_plato,
+        queda_relativa_plato=regras.queda_relativa_plato,
+        cldice_referencia=regras.cldice_frangi_sem_limpeza,
+        amplitude_maxima=regras.amplitude_maxima_seeds,
     )
 
 
@@ -1160,7 +1185,7 @@ def registro_concluido(
         [linha.dice_validacao for linha in linhas],
         [linha.perda_total for linha in linhas],
         [linha.passos_nao_finitos for linha in linhas],
-        parametros_leitura(),
+        parametros_leitura(REGRAS),
     )
     resultado = Resultado(
         fim=fim,
@@ -1240,7 +1265,7 @@ def escolher(
         fabrica = FabricaCandidatosTorch(guarda, REGRAS)
     shas = {c.epoca: fabrica.sha256(c.epoca) for c in candidatos}
     cache = CacheEscolhaJson(
-        pasta_cache_escolha(raiz, experiment_id), chave_do_cache(), shas
+        pasta_cache_escolha(raiz, experiment_id), chave_do_cache(REGRAS), shas
     )
     medidas = medir_finalistas(
         candidatos,
@@ -1260,18 +1285,24 @@ def escolher(
 
 
 def ids_do_s1() -> list[str]:
-    """Os ``experiment_id`` do S1, um por seed de ``seeds_treino`` (passo 10y)."""
-    return [f"s1_seed{seed}" for seed in REGRAS.seeds_treino]
+    """Os ``experiment_id`` do S1, um por seed da versão 1 das regras (passo 10y)."""
+    return [f"s1_seed{seed}" for seed in REGRAS_V1.seeds_treino]
 
 
 def leitura_da_seed(registro: RegistroExecucao) -> LeituraSeed:
-    """As regras da seed (1, 2, do platô e 5) aplicadas às linhas do registro."""
+    """As regras da seed (1, 2, do platô e 5) aplicadas às linhas do registro.
+
+    As regras são as da versão com que o registro rodou (A93).
+
+    Raises:
+        ValueError: Se o hash das regras não for de nenhuma versão conhecida.
+    """
     linhas = registro.andamento.epocas
     return ler_seed(
         [linha.dice_validacao for linha in linhas],
         [linha.perda_total for linha in linhas],
         [linha.passos_nao_finitos for linha in linhas],
-        parametros_leitura(),
+        parametros_leitura(regras_do_registro(registro.plano.hash_regras)),
     )
 
 
@@ -1302,7 +1333,7 @@ def ler_s1(raiz: Path) -> tuple[list[RegistroExecucao], LeituraConfiguracao]:
     Raises:
         FileNotFoundError: Se faltar o registro de alguma seed.
         ValueError: Se algum registro não estiver "concluído", ou se eles não
-            tiverem as mesmas regras.
+            tiverem as mesmas regras, de uma versão conhecida (A93).
     """
     registros = [ler_registro(caminho_registro_execucao(raiz, i)) for i in ids_do_s1()]
     abertos = [
@@ -1318,7 +1349,7 @@ def ler_s1(raiz: Path) -> tuple[list[RegistroExecucao], LeituraConfiguracao]:
     leitura = ler_configuracao(
         [leitura_da_seed(r) for r in registros],
         [cldice_final(r) for r in registros],
-        parametros_leitura(),
+        parametros_leitura(regras_do_registro(registros[0].plano.hash_regras)),
     )
     return registros, leitura
 
@@ -1396,7 +1427,7 @@ def _executar_sonda_decidir(raiz: Path, args: argparse.Namespace) -> None:
         print(f"  leitura antecipada: {'obrigatória' if a.leitura_paralela else 'não'}")
         print(f"  época: {a.segundos_epoca:.1f} s")
         print(f"  unidades do plano: {a.unidades_plano:.2f}")
-    teto = REGRAS.teto_unidades * REGRAS.fracao_margem_orcamento
+    teto = teto_do_plano(raiz)
     print(f"GPU escolhida: {decisao.gpu}")
     print(
         f"Orçamento: {decisao.unidades_previstas:.2f} de {teto:.0f} unidades "
@@ -1428,7 +1459,7 @@ def _executar_sonda_epocas(raiz: Path, args: argparse.Namespace) -> None:
     )
     print(f"Passo da última época: {avaliacao.segundos_passo:.3f} s")
     print(f"Unidades do plano: {avaliacao.unidades_plano:.2f}")
-    teto = REGRAS.teto_unidades * REGRAS.fracao_margem_orcamento
+    teto = teto_do_plano(raiz)
     print(
         f"Orçamento: {avaliacao.unidades_previstas:.2f} de {teto:.0f} unidades "
         f"(gasto até aqui: {avaliacao.unidades_gastas:.2f}); "
@@ -1485,6 +1516,7 @@ def _sim_nao(valor: bool) -> str:
 
 def _executar_ler_s1(raiz: Path, args: argparse.Namespace) -> None:
     registros, leitura = ler_s1(raiz)
+    regras = regras_do_registro(registros[0].plano.hash_regras)
     for registro, seed in zip(registros, leitura.seeds, strict=True):
         resultado = registro.resultado
         assert resultado is not None
@@ -1499,14 +1531,14 @@ def _executar_ler_s1(raiz: Path, args: argparse.Namespace) -> None:
         )
     print(
         f"clDice médio: {leitura.cldice_medio:.4f} (Frangi sem limpeza: "
-        f"{REGRAS.cldice_frangi_sem_limpeza:.4f}); supera o Frangi (regra 3): "
+        f"{regras.cldice_frangi_sem_limpeza:.4f}); supera o Frangi (regra 3): "
         f"{_sim_nao(not leitura.nao_supera_frangi)}"
     )
     if leitura.rotulo_frangi is not None:
         print(f"Causa provável (regra 3): {leitura.rotulo_frangi}")
     print(
         f"Amplitude entre seeds: {leitura.amplitude_cldice:.4f} (máximo "
-        f"{REGRAS.amplitude_maxima_seeds:.4f}); instável (regra 4): "
+        f"{regras.amplitude_maxima_seeds:.4f}); instável (regra 4): "
         f"{_sim_nao(leitura.instavel)}"
     )
     print("A leitura vai para o NOTES; nada foi gravado (A79, item 4).")

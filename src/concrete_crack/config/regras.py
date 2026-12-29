@@ -12,6 +12,10 @@ class RegrasPreRegistradas:
     (``tests/test_regras_pre_registradas.py`` ou, da A80 em diante,
     ``tests/test_regras_sonda.py``) e registrar a decisão datada no NOTES.md.
 
+    Esta classe é a versão 1, congelada (A93): os treinos do S1 e as sondas
+    gravaram o hash dela. Uma regra nova entra numa versão nova, que herda
+    desta e só acrescenta campos.
+
     Attributes:
         proporcao_treino: Fração das imagens-mãe no conjunto de treino.
         proporcao_validacao: Fração das imagens-mãe na validação.
@@ -886,4 +890,15 @@ class RegrasPreRegistradas:
             )
 
 
-REGRAS = RegrasPreRegistradas()
+REGRAS_V1 = RegrasPreRegistradas()
+"""A versão 1, com que rodaram as sondas e o S1 (hash ``d4d15f29…``)."""
+
+VERSOES_REGRAS: tuple[RegrasPreRegistradas, ...] = (REGRAS_V1,)
+"""Todas as versões, da mais antiga à atual (A93).
+
+Cada campo de uma versão nova deve declarar a que equivalia no S1, para que um
+experimento possa ser comparado com ele numa variável por vez (A93, item 5).
+"""
+
+REGRAS = VERSOES_REGRAS[-1]
+"""A versão atual, a única com que se planeja, se roda e se escolhe."""
