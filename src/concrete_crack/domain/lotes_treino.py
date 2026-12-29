@@ -33,7 +33,7 @@ def lotes_da_epoca(
             (``REGRAS.razao_vazios_por_fissura``).
         tamanho_lote: Tiles por lote.
         seed: Semente do treino.
-        epoca: Número da época, a partir de 0.
+        epoca: Número da época, a partir de 1, como no registro do treino.
         proposito: Código do propósito "lotes" (``REGRAS.propositos_semente``),
             que fecha a tupla da semente.
 
@@ -44,7 +44,7 @@ def lotes_da_epoca(
     Raises:
         ValueError: Se as listas forem vazias, tiverem repetição ou tiles em
             comum; se a razão não dividir o lote em partes inteiras; se não
-            houver vazios suficientes; ou se a época for negativa.
+            houver vazios suficientes; ou se a época for menor que 1.
     """
     fissura = sorted(com_fissura)
     candidatos = sorted(vazios)
@@ -54,8 +54,8 @@ def lotes_da_epoca(
         raise ValueError("Os identificadores dos tiles não podem se repetir.")
     if set(fissura) & set(candidatos):
         raise ValueError("Um tile não pode estar nas duas listas.")
-    if epoca < 0:
-        raise ValueError("A época não pode ser negativa.")
+    if epoca < 1:
+        raise ValueError(f"A primeira época do treino é a 1, e não a {epoca}.")
     por_lote_fissura = tamanho_lote / (1 + razao_vazios)
     if por_lote_fissura < 1 or not por_lote_fissura.is_integer():
         raise ValueError(

@@ -12,7 +12,8 @@ Há dois formatos (A95). O 1 é o dos caches do S1: o SHA-256 do candidato, a
 grade, a sobreposição, o método do esqueleto, o lado e a precisão. O 2, o das
 escolhas novas, soma o hash das regras do plano, que cobre todos os campos,
 inclusive os futuros, o do manifesto de pixels, que identifica as fotos e as
-máscaras, e as versões das bibliotecas. Um formato não lê o outro.
+máscaras, o do conteúdo de ``src/`` (A96) e as versões das bibliotecas. Um
+formato não lê o outro.
 """
 
 import json
@@ -26,7 +27,12 @@ from ..domain.metricas import Contagens, ContagensEsqueleto
 
 FORMATO_S1 = 1
 FORMATO = 2
-ITENS_DO_FORMATO_2 = ("hash_regras", "sha256_manifesto_pixels", "versoes")
+ITENS_DO_FORMATO_2 = (
+    "hash_regras",
+    "sha256_manifesto_pixels",
+    "arvore_src",
+    "versoes",
+)
 _AUSENTE = "ausente"
 SUFIXO_PARCIAL = ".parcial"
 _FOTO = re.compile(r"[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*")

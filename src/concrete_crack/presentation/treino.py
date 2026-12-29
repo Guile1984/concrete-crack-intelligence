@@ -160,7 +160,11 @@ from ..infrastructure.ambiente_treino_json import (
 from ..infrastructure.antecipador import AntecipadorThreads
 from ..infrastructure.arquivos import sha256_do_arquivo
 from ..infrastructure.cache_escolha_json import CacheEscolhaJson
-from ..infrastructure.commit_git import commit_atual, commit_do_codigo
+from ..infrastructure.commit_git import (
+    arvore_do_codigo,
+    commit_atual,
+    commit_do_codigo,
+)
 from ..infrastructure.fotos_validacao import (
     FotosValidacaoBrutas,
     FotoValidacao,
@@ -1113,6 +1117,7 @@ def chave_do_cache(
         "precisao": ambiente.precisao,
         "hash_regras": plano.hash_regras,
         "sha256_manifesto_pixels": sha256_do_arquivo(caminho_manifesto_pixels(raiz)),
+        "arvore_src": ambiente.arvore_src,
         "versoes": dict(ambiente.versoes),
     }
 
@@ -1129,6 +1134,7 @@ def ambiente_da_escolha(raiz: Path) -> AmbienteEscolha:
         versoes[nome] = importlib.metadata.version(nome)
     return AmbienteEscolha(
         commit=commit,
+        arvore_src=arvore_do_codigo(raiz),
         precisao=PRECISAO_DA_ESCOLHA,
         sobreposicao=REGRAS.sobreposicao_previsao,
         versoes=versoes,

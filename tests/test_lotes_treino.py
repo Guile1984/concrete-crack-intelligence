@@ -11,7 +11,7 @@ FISSURA = [f"f{i:02d}" for i in range(9)]
 VAZIOS = [f"v{i:02d}" for i in range(25)]
 
 
-def lotes(epoca: int = 0, tamanho_lote: int = 4, seed: int = 7):
+def lotes(epoca: int = 1, tamanho_lote: int = 4, seed: int = 7):
     return lotes_da_epoca(
         FISSURA,
         VAZIOS,
@@ -49,14 +49,14 @@ def test_mesma_seed_e_epoca_dao_os_mesmos_lotes() -> None:
 def test_outra_epoca_sorteia_outros_vazios() -> None:
     vazios = [
         {t for lote in lotes(epoca=e) for t in lote if t.startswith("v")}
-        for e in (0, 1)
+        for e in (1, 2)
     ]
     assert vazios[0] != vazios[1]
 
 
 def test_resultado_nao_depende_da_ordem_de_entrada() -> None:
     invertidos = lotes_da_epoca(
-        FISSURA[::-1], VAZIOS[::-1], REGRAS.razao_vazios_por_fissura, 4, 7, 0, LOTES
+        FISSURA[::-1], VAZIOS[::-1], REGRAS.razao_vazios_por_fissura, 4, 7, 1, LOTES
     )
     assert invertidos == lotes()
 
@@ -65,7 +65,7 @@ def test_lotes_do_treino_real_com_lote_de_8() -> None:
     fissura = [f"f{i}" for i in range(4223)]
     vazios = [f"v{i}" for i in range(10955)]
     resultado = lotes_da_epoca(
-        fissura, vazios, REGRAS.razao_vazios_por_fissura, 8, 123, 0, LOTES
+        fissura, vazios, REGRAS.razao_vazios_por_fissura, 8, 123, 1, LOTES
     )
     assert len(resultado) == 1056
     assert sum(len(lote) for lote in resultado) == 8446
@@ -93,14 +93,15 @@ def test_entradas_invalidas_sao_recusadas(
             REGRAS.razao_vazios_por_fissura,
             tamanho_lote,
             7,
-            0,
+            1,
             LOTES,
         )
 
 
-def test_epoca_negativa_e_recusada() -> None:
-    with pytest.raises(ValueError, match="época"):
-        lotes(epoca=-1)
+@pytest.mark.parametrize("epoca", [0, -1])
+def test_epoca_antes_da_primeira_e_recusada(epoca: int) -> None:
+    with pytest.raises(ValueError, match=f"é a 1, e não a {epoca}"):
+        lotes(epoca=epoca)
 
 
 def test_sorteio_usa_a_coordenada_seed_epoca_e_proposito() -> None:

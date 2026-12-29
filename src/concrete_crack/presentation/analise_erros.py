@@ -40,7 +40,9 @@ gravado não é refeito.
 O ``subajuste`` mede o mesmo vencedor em 69 fotos do treino sorteadas por hash
 (A84, item 5), com o cache retomável em
 ``data/treinos/<experiment_id>/cache_subajuste``, e grava o Dice médio e o
-veredito em ``reports/s1_erros/subajuste.json``.
+veredito em ``reports/s1_erros/subajuste.json``. O ``tabela-subajuste`` lê o
+mesmo cache, sem prever nada, exige que as notas por foto refaçam as médias
+desse arquivo e as grava em ``reports/s1_erros/tabela_subajuste.json`` (A96).
 
 O ``julgar`` conduz o julgamento por categorias (A84, item 4; A84c): as fotos
 da seleção numa ordem cega, embaralhada por hash, com cópias dos painéis
@@ -469,6 +471,11 @@ def caminho_subajuste(raiz: Path) -> Path:
     return raiz / "reports" / "s1_erros" / "subajuste.json"
 
 
+def caminho_tabela_subajuste(raiz: Path) -> Path:
+    """Devolve ``reports/s1_erros/tabela_subajuste.json`` (A96)."""
+    return raiz / "reports" / "s1_erros" / "tabela_subajuste.json"
+
+
 @dataclass(frozen=True, slots=True)
 class Vencedor:
     """O vencedor da seed mediana, como a seleção o registrou."""
@@ -579,6 +586,15 @@ def gerar_paineis(
     return caminhos
 
 
+def _cache_do_subajuste(raiz: Path, vencedor: Vencedor) -> CacheEscolhaJson:
+    return CacheEscolhaJson(
+        pasta_local_do_treino(raiz, vencedor.experiment_id) / "cache_subajuste",
+        chave_do_cache_s1(),
+        vencedor.shas,
+        FORMATO_S1,
+    )
+
+
 def medir_subajuste(
     raiz: Path,
     fabrica: FabricaSegmentadores | None = None,
@@ -602,12 +618,7 @@ def medir_subajuste(
         fotos = fotos_para_medir(raiz, nomes)
     if fabrica is None:
         fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
-    cache = CacheEscolhaJson(
-        pasta_local_do_treino(raiz, vencedor.experiment_id) / "cache_subajuste",
-        chave_do_cache_s1(),
-        vencedor.shas,
-        FORMATO_S1,
-    )
+    cache = _cache_do_subajuste(raiz, vencedor)
     avaliadas = avaliar_fotos(
         vencedor.candidato,
         fotos,
@@ -639,6 +650,56 @@ def gravar_subajuste(
         "seed_amostra": REGRAS_ERROS.seed_amostra_treino,
         "fotos": list(fotos),
         **dataclasses.asdict(resultado),
+    }
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    texto = json.dumps(dados, ensure_ascii=False, indent=2) + "\n"
+    destino.write_text(texto, encoding="utf-8", newline="\n")
+
+
+def linhas_do_subajuste(raiz: Path) -> tuple[Vencedor, tuple[LinhaFoto, ...]]:
+    """As notas por foto do teste de subajuste, só do cache (A96).
+
+    Returns:
+        O vencedor medido e uma linha por foto, na ordem do teste.
+
+    Raises:
+        FileNotFoundError: Se faltar o teste gravado ou uma foto no cache.
+        ValueError: Se o teste gravado for de outro vencedor, ou se as notas
+            não refizerem as médias dele.
+    """
+    dados = json.loads(caminho_subajuste(raiz).read_text(encoding="utf-8"))
+    vencedor = vencedor_da_selecao(raiz, ler_selecao(caminho_selecao(raiz)))
+    medido = (dados["experiment_id"], dados["epoca"], dados["limiar"])
+    epoca = vencedor.candidato.epoca
+    if medido != (vencedor.experiment_id, epoca, vencedor.limiar):
+        raise ValueError("O subajuste gravado é de outro vencedor.")
+    cache = _cache_do_subajuste(raiz, vencedor)
+    i = REGRAS_V1.limiares_frangi.index(vencedor.limiar)
+    avaliadas = []
+    for foto in dados["fotos"]:
+        por_limiar = cache.ler(epoca, foto)
+        if por_limiar is None:
+            raise FileNotFoundError(f"Falta no cache do subajuste a foto {foto}.")
+        avaliadas.append(por_limiar[i])
+    refeito = dataclasses.asdict(resumir_subajuste(avaliadas, dados["dice_minimo"]))
+    diferentes = [nome for nome, valor in refeito.items() if dados[nome] != valor]
+    if diferentes:
+        raise ValueError(
+            f"O cache não refaz o subajuste gravado: {', '.join(diferentes)}."
+        )
+    return vencedor, tuple(linha_da_foto(avaliada) for avaliada in avaliadas)
+
+
+def gravar_tabela_subajuste(
+    vencedor: Vencedor, linhas: Sequence[LinhaFoto], destino: Path
+) -> None:
+    """Grava as notas por foto do teste de subajuste em JSON."""
+    dados = {
+        "formato": FORMATO_TABELA,
+        "experiment_id": vencedor.experiment_id,
+        "epoca": vencedor.candidato.epoca,
+        "limiar": vencedor.limiar,
+        "linhas": [asdict(linha) for linha in linhas],
     }
     destino.parent.mkdir(parents=True, exist_ok=True)
     texto = json.dumps(dados, ensure_ascii=False, indent=2) + "\n"
@@ -831,6 +892,22 @@ def _executar_subajuste(raiz: Path) -> None:
     print(f"Gravado em {destino}.")
 
 
+def _executar_tabela_subajuste(raiz: Path) -> None:
+    vencedor, linhas = linhas_do_subajuste(raiz)
+    destino = caminho_tabela_subajuste(raiz)
+    gravar_tabela_subajuste(vencedor, linhas, destino)
+    print(
+        f"{vencedor.experiment_id} (e{vencedor.candidato.epoca:02d}), limiar "
+        f"{vencedor.limiar}: {len(linhas)} fotos do treino; as notas refazem as "
+        "médias do subajuste.json"
+    )
+    print("Menores Dice:")
+    com_dice = sorted((lf.dice, lf.foto) for lf in linhas if lf.dice is not None)
+    for valor, foto in com_dice[:3]:
+        print(f"  {foto}: {valor:.4f}")
+    print(f"Gravado em {destino}.")
+
+
 def _agora_local() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -902,6 +979,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     subcomandos.add_parser("selecionar", help="os seis grupos da A84")
     subcomandos.add_parser("paineis", help="os painéis das fotos da seleção")
     subcomandos.add_parser("subajuste", help="o teste de subajuste da A84")
+    subcomandos.add_parser(
+        "tabela-subajuste", help="as notas por foto do subajuste, do cache"
+    )
     subcomandos.add_parser("julgar", help="o julgamento cego por categorias")
     corrigir_p = subcomandos.add_parser("corrigir", help="muda uma resposta dada")
     corrigir_p.add_argument("foto")
@@ -925,6 +1005,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcomando == "subajuste":
             _executar_subajuste(args.raiz.resolve())
+            return 0
+        if args.subcomando == "tabela-subajuste":
+            _executar_tabela_subajuste(args.raiz.resolve())
             return 0
         if args.subcomando == "julgar":
             _executar_julgar(args.raiz.resolve())

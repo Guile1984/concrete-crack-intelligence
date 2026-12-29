@@ -44,7 +44,7 @@ from test_treino_comando import AMBIENTE, ID, montar_raiz, planejar_padrao
 SALDO_DEPOIS = 192.5
 FOTOS_NOMES = ("rgb/001.jpg", "rgb/019.jpg")
 AMBIENTE_ESCOLHA = AmbienteEscolha(
-    "e" * 40, "float32", 0.5, {"python": "3.12", "scikit-image": "0.26.0"}
+    "e" * 40, "a" * 40, "float32", 0.5, {"python": "3.12", "scikit-image": "0.26.0"}
 )
 
 
@@ -204,6 +204,7 @@ def test_cache_novo_leva_a_chave_completa(tmp_path: Path) -> None:
         "precisao": "float32",
         "hash_regras": plano.hash_regras,
         "sha256_manifesto_pixels": sha256_do_arquivo(caminho_manifesto_pixels(raiz)),
+        "arvore_src": "a" * 40,
         "versoes": {"python": "3.12", "scikit-image": "0.26.0"},
     }
 
@@ -241,6 +242,37 @@ def test_biblioteca_atualizada_no_meio_para_a_escolha(tmp_path: Path) -> None:
         )
     registro = ler_registro(caminho_registro_execucao(raiz, ID))
     assert registro.andamento.status == rx.PLANEJADO
+
+
+def test_codigo_trocado_no_meio_para_a_escolha(tmp_path: Path) -> None:
+    raiz, copia = interromper(tmp_path)
+    novo = dataclasses.replace(AMBIENTE_ESCOLHA, arvore_src="b" * 40)
+    trecho = f"chave.arvore_src .gravado {'a' * 40}, agora {'b' * 40}"
+    with pytest.raises(ValueError, match=trecho):
+        escolher_real(
+            raiz,
+            ID,
+            copia,
+            SALDO_DEPOIS,
+            fabrica=Fabrica(),
+            fotos=fotos(),
+            ambiente=novo,
+        )
+
+
+def test_commit_que_nao_mexe_em_src_nao_para_a_escolha(tmp_path: Path) -> None:
+    raiz, copia = interromper(tmp_path)
+    novo = dataclasses.replace(AMBIENTE_ESCOLHA, commit="d" * 40)
+    registro, _ = escolher_real(
+        raiz,
+        ID,
+        copia,
+        SALDO_DEPOIS,
+        fabrica=Fabrica(),
+        fotos=fotos(),
+        ambiente=novo,
+    )
+    assert registro.resultado.ambiente_escolha == novo
 
 
 def test_manifesto_de_pixels_trocado_no_meio_para_a_escolha(tmp_path: Path) -> None:

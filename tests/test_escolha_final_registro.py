@@ -104,7 +104,8 @@ def test_escolha_nova_grava_os_campos_e_exige_os_dois_blocos(tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("mudanca", "trecho"),
     [
-        ({"commit": "abc"}, "40 caracteres"),
+        ({"commit": "abc"}, "commit deve ter 40 caracteres"),
+        ({"arvore_src": "abc"}, "árvore de src/ deve ter 40 caracteres"),
         ({"precisao": "float64"}, "precisão"),
         ({"sobreposicao": 1.0}, "sobreposição"),
         ({"versoes": {"numpy": "2.5.4"}}, "scikit-image"),
@@ -117,10 +118,12 @@ def test_ambiente_da_escolha_incompleto_e_recusado(mudanca: dict, trecho: str) -
 
 def test_ambiente_desta_maquina(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(treino, "commit_do_codigo", lambda raiz: "f" * 40)
+    monkeypatch.setattr(treino, "arvore_do_codigo", lambda raiz: "c" * 40)
     monkeypatch.setattr(treino.importlib.metadata, "version", lambda nome: f"v-{nome}")
     ambiente = treino.ambiente_da_escolha(tmp_path)
     assert isinstance(ambiente, AmbienteEscolha)
     assert (ambiente.commit, ambiente.precisao) == ("f" * 40, "float32")
+    assert ambiente.arvore_src == "c" * 40
     assert ambiente.sobreposicao == REGRAS.sobreposicao_previsao == 0.5
     assert list(ambiente.versoes) == [
         "python",

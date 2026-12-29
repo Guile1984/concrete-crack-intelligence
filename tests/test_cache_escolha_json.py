@@ -28,6 +28,7 @@ CHAVE = {
     **CHAVE_S1,
     "hash_regras": "d" * 64,
     "sha256_manifesto_pixels": "e" * 64,
+    "arvore_src": "a" * 40,
     "versoes": {"python": "3.12.13", "torch": "2.13.0"},
 }
 CACHE_DO_S1 = (
@@ -77,6 +78,7 @@ def test_arquivo_fica_na_pasta_da_epoca_sem_sobra(tmp_path: Path) -> None:
             {"sha256_manifesto_pixels": "f" * 64},
             f"chave.sha256_manifesto_pixels (gravado {'e' * 64}, agora",
         ),
+        ({"arvore_src": "b" * 40}, f"chave.arvore_src (gravado {'a' * 40}, agora"),
         (
             {"versoes": {"python": "3.12.13", "torch": "2.14.0"}},
             "chave.versoes.torch (gravado 2.13.0, agora 2.14.0)",
@@ -110,8 +112,10 @@ def test_varias_mudancas_aparecem_todas(tmp_path: Path) -> None:
         cache(tmp_path, chave=outra).ler(4, "rgb/001.jpg")
 
 
-@pytest.mark.parametrize("nome", ["hash_regras", "sha256_manifesto_pixels", "versoes"])
-def test_formato_2_exige_os_tres_itens_novos(tmp_path: Path, nome: str) -> None:
+@pytest.mark.parametrize(
+    "nome", ["hash_regras", "sha256_manifesto_pixels", "arvore_src", "versoes"]
+)
+def test_formato_2_exige_os_itens_novos(tmp_path: Path, nome: str) -> None:
     sem = {k: v for k, v in CHAVE.items() if k != nome}
     with pytest.raises(ValueError, match=f"Falta na chave do cache: {nome} "):
         cache(tmp_path, chave=sem)

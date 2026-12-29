@@ -11,7 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from concrete_crack.infrastructure.commit_git import commit_atual, commit_do_codigo
+from concrete_crack.infrastructure.commit_git import (
+    arvore_do_codigo,
+    commit_atual,
+    commit_do_codigo,
+)
 
 AUTOR = (
     "-c",
@@ -102,3 +106,34 @@ def test_commit_do_codigo_recusa_mudanca_em_src(repositorio: Path) -> None:
     (repositorio / "src" / "novo.py").write_text("y = 1\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="src/.*antes de escolher"):
         commit_do_codigo(repositorio)
+
+
+def commit_com_src(repositorio: Path, texto: str) -> None:
+    (repositorio / "src").mkdir(exist_ok=True)
+    (repositorio / "src" / "medida.py").write_text(texto, "utf-8", newline="\n")
+    git(repositorio, "add", ".")
+    git(repositorio, "commit", "-q", "-m", "src")
+
+
+def test_arvore_so_muda_com_o_conteudo_de_src(repositorio: Path) -> None:
+    commit_com_src(repositorio, "y = 1\n")
+    antes, commit = arvore_do_codigo(repositorio), commit_do_codigo(repositorio)
+    assert len(antes) == 40
+    (repositorio / "NOTES.md").write_text("nota\n", encoding="utf-8")
+    git(repositorio, "add", ".")
+    git(repositorio, "commit", "-q", "-m", "nota")
+    assert commit_do_codigo(repositorio) != commit
+    assert arvore_do_codigo(repositorio) == antes
+    commit_com_src(repositorio, "y = 2\n")
+    assert arvore_do_codigo(repositorio) != antes
+    commit_com_src(repositorio, "y = 1\n")
+    assert arvore_do_codigo(repositorio) == antes
+
+
+def test_arvore_recusa_src_por_commitar_ou_ausente(repositorio: Path) -> None:
+    with pytest.raises(RuntimeError, match="HEAD:src falhou"):
+        arvore_do_codigo(repositorio)
+    commit_com_src(repositorio, "y = 1\n")
+    (repositorio / "src" / "medida.py").write_text("y = 3\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="medida.py.*antes de escolher"):
+        arvore_do_codigo(repositorio)

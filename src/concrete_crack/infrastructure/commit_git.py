@@ -75,3 +75,17 @@ def commit_do_codigo(raiz: Path) -> str:
     """
     _exigir_limpo(raiz, "escolher", "src")
     return _git(raiz, "rev-parse", "HEAD").strip()
+
+
+def arvore_do_codigo(raiz: Path) -> str:
+    """A impressão digital do conteúdo de ``src/`` no commit atual (A96).
+
+    É o hash que o próprio Git dá à pasta: só muda se algum arquivo dela
+    mudar, e não a cada commit do repositório.
+
+    Raises:
+        RuntimeError: Se houver mudanças por commitar em ``src/``, ou se a
+            pasta não estiver no commit.
+    """
+    _exigir_limpo(raiz, "escolher", "src")
+    return _git(raiz, "rev-parse", "HEAD:src").strip()

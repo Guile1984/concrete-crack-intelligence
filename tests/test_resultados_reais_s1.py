@@ -68,6 +68,9 @@ SHA256 = {
     "reports/s1_erros/tabela_rede.json": (
         "5633200fb0c5e9186b8746ecaed182e898f5ec60255de8fcc24d8190b60a101a"
     ),
+    "reports/s1_erros/tabela_subajuste.json": (
+        "e776bd1e70bd5897d6dff30ec7f6b837dbf5fe17514b5ea076a21f6a56acb362"
+    ),
 }
 MEIA_UNIDADE = 5e-5  # os números do NOTES têm 4 casas
 

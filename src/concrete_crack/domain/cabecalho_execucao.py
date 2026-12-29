@@ -163,13 +163,17 @@ class AmbienteEscolha:
     tem o seu próprio ambiente (A62, item 3; A79, item 1).
 
     Attributes:
-        commit: Hash completo do commit do código em ``src/``.
+        commit: Hash completo do commit em que o repositório estava, com
+            ``src/`` sem mudanças por commitar.
+        arvore_src: O hash do Git para o conteúdo de ``src/`` nesse commit,
+            que só muda se o código mudar (A96).
         precisao: A precisão da previsão.
         sobreposicao: A sobreposição dos tiles, em fração do lado.
         versoes: Versões das bibliotecas (nome → versão), com o scikit-image.
     """
 
     commit: str
+    arvore_src: str
     precisao: str
     sobreposicao: float
     versoes: Mapping[str, str]
@@ -178,6 +182,8 @@ class AmbienteEscolha:
         """Recusa um ambiente incompleto."""
         if not _COMMIT.fullmatch(self.commit):
             raise ValueError("O commit deve ter 40 caracteres hexadecimais.")
+        if not _COMMIT.fullmatch(self.arvore_src):
+            raise ValueError("A árvore de src/ deve ter 40 caracteres hexadecimais.")
         if self.precisao not in PRECISOES:
             raise ValueError("A precisão deve ser bfloat16, float16 ou float32.")
         if not 0 <= self.sobreposicao < 1:
