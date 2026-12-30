@@ -109,6 +109,7 @@ from ..infrastructure.registro_divisao_json import carregar_registro_divisao
 from ..infrastructure.registro_execucao_json import ler_registro
 from ..ports.escolha_final import FabricaSegmentadores
 from ..ports.mapas_por_escala import MapasPorEscala
+from ..ports.segmentador import Segmentador
 from ..services.ajuste_frangi import avaliar_grade
 from ..services.escolha_final import FotoEscolha, Progresso, avaliar_fotos
 from .inspecao import abrir_imagem
@@ -486,6 +487,28 @@ class Vencedor:
     shas: dict[int, str]
 
 
+def vencedor_do_registro(registro: RegistroExecucao) -> Vencedor:
+    """O vencedor que um registro concluído guarda.
+
+    Raises:
+        ValueError: Se o registro não estiver concluído.
+    """
+    experiment_id = registro.plano.experiment_id
+    resultado = registro.resultado
+    if registro.andamento.status != rx.CONCLUIDO or resultado is None:
+        raise ValueError(f"O registro {experiment_id} não está concluído.")
+    candidato = next(
+        f.candidato
+        for f in resultado.finalistas
+        if f.candidato.epoca == resultado.melhor_epoca
+    )
+    shas = {
+        _epoca_do_arquivo(nome): sha
+        for nome, sha in resultado.hashes_checkpoints.items()
+    }
+    return Vencedor(experiment_id, candidato, resultado.limiar, shas)
+
+
 def vencedor_da_selecao(raiz: Path, selecao: Selecao) -> Vencedor:
     """Lê o registro da seed da seleção e confere que bate com ela.
 
@@ -493,23 +516,16 @@ def vencedor_da_selecao(raiz: Path, selecao: Selecao) -> Vencedor:
         ValueError: Se o registro não estiver concluído ou o vencedor e o
             limiar não forem os da seleção.
     """
-    registro = ler_registro(caminho_registro_execucao(raiz, selecao.experiment_id))
-    resultado = registro.resultado
-    if registro.andamento.status != rx.CONCLUIDO or resultado is None:
-        raise ValueError(f"O registro {selecao.experiment_id} não está concluído.")
-    if (resultado.melhor_epoca, resultado.limiar) != (selecao.epoca, selecao.limiar):
-        raise ValueError("O vencedor do registro não é o da seleção.")
-    candidato = next(
-        f.candidato for f in resultado.finalistas if f.candidato.epoca == selecao.epoca
+    vencedor = vencedor_do_registro(
+        ler_registro(caminho_registro_execucao(raiz, selecao.experiment_id))
     )
-    shas = {
-        _epoca_do_arquivo(nome): sha
-        for nome, sha in resultado.hashes_checkpoints.items()
-    }
-    return Vencedor(selecao.experiment_id, candidato, resultado.limiar, shas)
+    if (vencedor.candidato.epoca, vencedor.limiar) != (selecao.epoca, selecao.limiar):
+        raise ValueError("O vencedor do registro não é o da seleção.")
+    return vencedor
 
 
-def _fabrica_na_cpu(raiz: Path, experiment_id: str) -> FabricaSegmentadores:
+def fabrica_na_cpu(raiz: Path, experiment_id: str) -> FabricaSegmentadores:
+    """A U-Net na CPU, com os candidatos de um treino do S1."""
     from ..infrastructure.checkpoints import GuardaCheckpoints
     from ..infrastructure.escolha_torch import FabricaCandidatosTorch
 
@@ -517,6 +533,49 @@ def _fabrica_na_cpu(raiz: Path, experiment_id: str) -> FabricaSegmentadores:
     return FabricaCandidatosTorch(
         GuardaCheckpoints(pasta, REGRAS_V1.copias_last), REGRAS_V1
     )
+
+
+def cache_da_escolha_s1(raiz: Path, vencedor: Vencedor) -> CacheEscolhaJson:
+    """O cache da escolha final de um treino do S1, no formato 1 (A95)."""
+    return CacheEscolhaJson(
+        pasta_cache_escolha(raiz, vencedor.experiment_id),
+        chave_do_cache_s1(),
+        vencedor.shas,
+        FORMATO_S1,
+    )
+
+
+def prever_conferido(
+    foto: str,
+    carregar: Callable[[], tuple[np.ndarray, np.ndarray]],
+    segmentador: Segmentador,
+    guardadas: tuple[ImagemAvaliada, ...],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Prevê uma foto de novo e exige as contagens do cache da escolha final.
+
+    Args:
+        foto: Identificador da foto.
+        carregar: Devolve (imagem, gabarito).
+        segmentador: O vencedor, pronto para prever.
+        guardadas: As avaliações da foto no cache, uma por limiar.
+
+    Returns:
+        A imagem, o gabarito e o mapa previsto.
+
+    Raises:
+        ValueError: Se alguma contagem, de pixels ou de esqueleto, mudar.
+    """
+    imagem, gabarito = carregar()
+    mapa = segmentador.mapear(imagem)
+    refeitas = avaliar_mapa(
+        foto, mapa, gabarito, REGRAS_V1.limiares_frangi, REGRAS_V1.metodo_esqueleto
+    )
+    if refeitas != guardadas:
+        raise ValueError(
+            f"A previsão nova da foto {foto} não reproduz o cache da escolha "
+            "final; nada dela foi gravado."
+        )
+    return imagem, gabarito, mapa
 
 
 def gerar_paineis(
@@ -544,14 +603,9 @@ def gerar_paineis(
     vencedor = vencedor_da_selecao(raiz, selecao)
     nomes = [f.foto for f in selecao.fotos]
     carregar = dict(fotos_para_medir(raiz, nomes) if fotos is None else fotos)
-    cache = CacheEscolhaJson(
-        pasta_cache_escolha(raiz, vencedor.experiment_id),
-        chave_do_cache_s1(),
-        vencedor.shas,
-        FORMATO_S1,
-    )
+    cache = cache_da_escolha_s1(raiz, vencedor)
     if fabrica is None:
-        fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
+        fabrica = fabrica_na_cpu(raiz, vencedor.experiment_id)
     segmentador = None
     caminhos = []
     for posicao, foto in enumerate(nomes, start=1):
@@ -567,16 +621,9 @@ def gerar_paineis(
         if segmentador is None:
             segmentador = fabrica.segmentador(vencedor.candidato)
         inicio = time.perf_counter()
-        imagem, gabarito = carregar[foto]()
-        mapa = segmentador.mapear(imagem)
-        refeitas = avaliar_mapa(
-            foto, mapa, gabarito, REGRAS_V1.limiares_frangi, REGRAS_V1.metodo_esqueleto
+        imagem, gabarito, mapa = prever_conferido(
+            foto, carregar[foto], segmentador, guardadas
         )
-        if refeitas != guardadas:
-            raise ValueError(
-                f"A previsão nova da foto {foto} não reproduz o cache da escolha "
-                "final; nenhum painel dela foi gravado."
-            )
         previsao = binarizar(mapa, vencedor.limiar)
         painel = painel_de_erros(imagem, previsao, gabarito, LARGURA_SEPARADOR)
         gravar_jpeg(destino, painel, QUALIDADE_JPEG)
@@ -617,7 +664,7 @@ def medir_subajuste(
         )
         fotos = fotos_para_medir(raiz, nomes)
     if fabrica is None:
-        fabrica = _fabrica_na_cpu(raiz, vencedor.experiment_id)
+        fabrica = fabrica_na_cpu(raiz, vencedor.experiment_id)
     cache = _cache_do_subajuste(raiz, vencedor)
     avaliadas = avaliar_fotos(
         vencedor.candidato,

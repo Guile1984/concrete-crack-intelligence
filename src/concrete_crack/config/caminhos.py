@@ -238,3 +238,27 @@ def caminho_grade_frangi(raiz: Path) -> Path:
         O caminho de ``experiments/frangi_grade_v1.jsonl``.
     """
     return raiz / "experiments" / "frangi_grade_v1.jsonl"
+
+
+def pasta_mapas_rede(raiz: Path) -> Path:
+    """Devolve a pasta dos mapas de score da rede na validação (fora do Git; A101).
+
+    Args:
+        raiz: Raiz do projeto.
+
+    Returns:
+        ``data/interim/mapas_rede`` dentro da raiz.
+    """
+    return raiz / "data" / "interim" / "mapas_rede"
+
+
+def caminho_manifesto_mapas_s1(raiz: Path) -> Path:
+    """Devolve o caminho do manifesto dos mapas dos vencedores do S1 (A101).
+
+    Args:
+        raiz: Raiz do projeto.
+
+    Returns:
+        ``manifests/mapas_rede_s1.json`` dentro da raiz.
+    """
+    return raiz / "manifests" / "mapas_rede_s1.json"
