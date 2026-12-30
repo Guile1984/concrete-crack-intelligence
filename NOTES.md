@@ -340,6 +340,7 @@ As 11 alterações ao prompt original estão em `DISCOVERY.md`, seção 0.
 | `3d717b0` | Pré-registro da grade do Frangi na escala reduzida (passo 15c, sem código; A100), e a linha do `8bc4e96`; SHA-1 do arquivo preparado conferido no computador do Gui antes do commit | Sem falha provocada (commit sem código); suíte 1981 passed e 137 deselected; CI verde nas jobs core e dl |
 | `7e8e5c0` | Pré-registro dos limiares, da limpeza e dos mapas da rede (passo 15d-1, sem código; A101), e a linha do `3d717b0`; SHA-1 do arquivo preparado conferido no computador do Gui antes do commit | Sem falha provocada (commit sem código); suíte 1981 passed e 137 deselected; CI verde nas jobs core e dl |
 | `54ed0c8` | Comando `mapas_rede` (passo 15d-2; A102): armazém dos mapas com recibo, previsão conferida contra o cache da escolha final e manifesto dos hashes; `prever_conferido` e `vencedor_do_registro` tirados da análise de erros; 16 testes novos; e a linha do `7e8e5c0` | Falha provocada em 3 arquivos (contagem sem conferência, recibo sem SHA-256, fotos do teste): 5 failed e 34 passed; 12 trocas no scratch, todas derrubadas; suíte 1997 passed e 137 deselected; CI verde nas jobs core e dl |
+| `53d139a` | Pré-registro do F1 com tolerância e do recall por tile (passo 15e, sem código; A103), e a linha do `54ed0c8`; SHA-1 do arquivo preparado conferido no computador do Gui antes do commit | Sem falha provocada (commit sem código); suíte 1997 passed e 137 deselected; CI verde nas jobs core e dl |
 
 ## 3. Falha provocada do CI (resultado deliberado, mantido)
 
@@ -480,7 +481,7 @@ reaparecer, registrar aqui.
 - [ ] Entre a 4d e a 4e, só se a escala reduzida for confirmada com as 3 seeds: implementar e rodar o ajuste do Frangi com a grade da A100
 - [ ] Sprint 4d: escolher um único par de limiar e limpeza para as 3 seeds, pela regra da A101, item 5
 - [ ] Antes da Sprint 6: decidir se a largura é medida no limiar do clDice ou em outro, porque o limiar alto afina a fissura marcada (A101)
-- [ ] Depois de rodar o `mapas_rede`: versionar `manifests/mapas_rede_s1.json` com um teste que o trave (A102)
+- [x] Depois de rodar o `mapas_rede`: versionar `manifests/mapas_rede_s1.json` com um teste que o trave (A102): feito em 2026-12-30, por `tests/test_mapas_rede_real.py`. Rodado pelo Gui com o código do `54ed0c8`: 207 mapas (3 vencedores × 69 fotos de validação), 9,9 GB, em cerca de 1h40; as contagens nos 10 limiares do S1 saíram idênticas às do cache da escolha final em todas as fotos
 - [ ] Antes de ler a 4b: calcular o F1 com tolerância, o recall e o alarme falso por tile na configuração escolhida, pela A103; hoje o F1 com tolerância existe no domínio, mas nenhum relatório o usa
 
 ## 6. Limitações conhecidas

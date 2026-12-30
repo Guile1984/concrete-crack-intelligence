@@ -1,0 +1,1488 @@
+{
+ "formato": 1,
+ "conjunto": "validacao",
+ "arvore_src": "7e3286b06aacc5c136ef7945a600f7f0b4ab669f",
+ "precisao": "float32",
+ "sobreposicao": 0.5,
+ "versoes": {
+  "python": "3.12.15",
+  "numpy": "2.5.4",
+  "scipy": "1.18.1",
+  "scikit-image": "0.26.0",
+  "pillow": "13.0.0",
+  "torch": "2.11.0+cpu",
+  "torchvision": "0.26.0+cpu"
+ },
+ "vencedores": [
+  {
+   "experiment_id": "s1_seed20261205",
+   "epoca": 25,
+   "sha256_candidato": "0e1edd26468159c1401a027d26a916413f38c3dee99b8a1af73b13415fbec9b3",
+   "mapas": [
+    {
+     "foto": "rgb/001.jpg",
+     "altura": 3264,
+     "largura": 2448,
+     "tamanho": 31961216,
+     "sha256": "4080451b15f8ea40ba5810bb976fbc65de61d51e5d2765ad233ab901157268fe"
+    },
+    {
+     "foto": "rgb/019.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "13f160293595c60cb09f2c2bb8f51e4606d35265033ef52f67e6b0db10c6999b"
+    },
+    {
+     "foto": "rgb/023.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "97a2db58636e9a66e9cb351182ba7ccf40c14483eef6beb02a56e6954a271360"
+    },
+    {
+     "foto": "rgb/046.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "ef5d3527ef16c36f3bf9542a1e49cc12fb3366b8ffcf8439cf5cc9839e4f9504"
+    },
+    {
+     "foto": "rgb/054.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "add5d08657cc0ee10cd5547563d86b2ea12c30f3866b98792fef1a262d81f18d"
+    },
+    {
+     "foto": "rgb/056.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "71406500a8029c88c32a8f5c9d262fd15c0861a017b3d329933712fd96683d8e"
+    },
+    {
+     "foto": "rgb/070.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "45f7a1f511258ce548a3d543e8a51fb7a97cb893e3fc87f79975c1f256ab71ef"
+    },
+    {
+     "foto": "rgb/098.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "efff229d8ff248e5b6acce8a9533947f2bc2772b4425c532c005de763c680e65"
+    },
+    {
+     "foto": "rgb/104.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "d2605175e4bc845b6d45db400e58a5a1ddb81fd2a0715819cf3e6425be9a2c6e"
+    },
+    {
+     "foto": "rgb/114.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a32fc111197abf59fd0edfb2fb81482d42db0c96c26bd7c7a756691ae9acbb57"
+    },
+    {
+     "foto": "rgb/124.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "c016cf280e76f56c37691571b26b15db3ca7b3f5891ea8bece8821deb9e35e7b"
+    },
+    {
+     "foto": "rgb/132.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "64a3fb2a025a1f69d5f36fe738fee17e6fe826ce4653711363acbf9988bfec69"
+    },
+    {
+     "foto": "rgb/134.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "f15b4b6ab8545a59bb3e1a290adb44d571e01244fef08a68f0f830347e50f999"
+    },
+    {
+     "foto": "rgb/143.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "c932179f0172958cb6330d0aac257d8587c6b44203b20ccff301907ee8514a79"
+    },
+    {
+     "foto": "rgb/146.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a6df22e8fef860bed4d29ea1057a9b617884805edd8ab88ad030b9668ef5abef"
+    },
+    {
+     "foto": "rgb/148.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "08d08bb366d43e95124a28d8e07502639233dcc590882335141dad50d5917bc5"
+    },
+    {
+     "foto": "rgb/168.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "ab1a2766f1906ad34c9554766a5284efeec9d907aa23c9251d2b7b3b05589216"
+    },
+    {
+     "foto": "rgb/170.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "1fdffbc242bb255e09fc224c458821a9dd4a7fa0d820bb975e8016c886afa4bf"
+    },
+    {
+     "foto": "rgb/185.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "99343efde97341c9062dce229c54fda84e70c40d6ca18080818cd15a4ec0ebc9"
+    },
+    {
+     "foto": "rgb/191.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a1859591abbc41ea7196cce3bd055445dd0998722840cf11b2b2b9c8392ea6f3"
+    },
+    {
+     "foto": "rgb/207.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "43dedd654ba5acf9b0d176198329f876cae4b687d24e1490aabf84de1247d361"
+    },
+    {
+     "foto": "rgb/213.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "92b9d14bad5766b4db934a1caeae47bb8160b637484a4830d964ba239b216b72"
+    },
+    {
+     "foto": "rgb/216.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "cdbf5a96590058d95858f1f306cc264244e8e7c5b9cc2e49221ca44ee5de9b51"
+    },
+    {
+     "foto": "rgb/217.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "e04233731ff8cb5a778fc12140ce6d2cd96dec1762103ee46cab78f0aa9a4754"
+    },
+    {
+     "foto": "rgb/232.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "efbf0175a4db4a18c99c4fefa2ef3ee7d0497c23eff65c1bb8fdece2b09a3e69"
+    },
+    {
+     "foto": "rgb/243.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "6fc53d2925c2f2c86a84200bbdad96564258b8bb397af4117d187a43e1aee328"
+    },
+    {
+     "foto": "rgb/244.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a6fd3fecc185043e2e23b3b4fdac02c654bc8a1b5ef05cac9bfbeca38f1edfbd"
+    },
+    {
+     "foto": "rgb/256.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "e8e6c67926c2e43c224784c89ed0ce600f37f68c7d367fd6db2d44f40c44ef4b"
+    },
+    {
+     "foto": "rgb/257.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "04d95803830baf9f7e5f4dd62a85a914238150031acbb8908dc0281dc04ce28f"
+    },
+    {
+     "foto": "rgb/259.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "772c4ad88989c90f143ee687b66aded528fef0b1a007086912163e6152ade712"
+    },
+    {
+     "foto": "rgb/274.jpg",
+     "altura": 2448,
+     "largura": 3264,
+     "tamanho": 31961216,
+     "sha256": "ced3bcbda65c13680afa15cbe114063287fe80fe711f45b9f599eb1f79d303df"
+    },
+    {
+     "foto": "rgb/276.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "6c99957935da3dd10cefe75d9bef18bf6298f1b41382b7e5eeb317d6307a974b"
+    },
+    {
+     "foto": "rgb/282.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "11fb4a8eff817f335289f3d8101f077ce77d2fdf0c6b9f0bcc47eb9d448e9180"
+    },
+    {
+     "foto": "rgb/295.jpg",
+     "altura": 2448,
+     "largura": 3264,
+     "tamanho": 31961216,
+     "sha256": "565d6c4f44479647dac998a816e7406600f05b5e8ab46c658310d512e76e1087"
+    },
+    {
+     "foto": "rgb/323.jpg",
+     "altura": 3264,
+     "largura": 2448,
+     "tamanho": 31961216,
+     "sha256": "6f841d3c371d9ae86fe982b21774713eb6ffb32ff6694d50dbf8f607467de05f"
+    },
+    {
+     "foto": "rgb/358.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "afb046717a7d04946fe2ff43a91a1fca0e21d0cacc52b0fe9b87973829fb15d5"
+    },
+    {
+     "foto": "rgb/361.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "48d99b631334ce7912035002b5c60b1fd7bb9791097b5abe15d337140233c831"
+    },
+    {
+     "foto": "rgb/364.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "f9858b0e581c09a63578d7f7f1747b330d9f4e3035347585ff0b859c0cfe07a5"
+    },
+    {
+     "foto": "rgb/366.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "8d7f5f7bcc369e38f269cb38c6d4a9eae9e47f622fb9f197b424b49b0ab1fde5"
+    },
+    {
+     "foto": "rgb/369.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "1cafbfe2e3a03399975d4719251a90118ecd46366ec8f9cb89d6fc5f78d32c77"
+    },
+    {
+     "foto": "rgb/372.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "ac260f5b37eae3a7e64a9327414ede0bcf075459af34cf870f4365e4273a3e20"
+    },
+    {
+     "foto": "rgb/374.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "9175539132012c5c470191d2810bd0447329379761eec28cd110c3fd5514c6ef"
+    },
+    {
+     "foto": "rgb/379.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "08491d13ef8c9e8105c8b6e042ec3cbda1ba226a1ed3320dbbb2b99c90b16b8f"
+    },
+    {
+     "foto": "rgb/416.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "09105b909b630b4ec721e567ac38d8a58e87deef1dedd56d0ffdac7cd75f1905"
+    },
+    {
+     "foto": "rgb/431.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "3235480360d15e2799c4f91bbd6edfde49a1fa3bd831f59d19e87f7eadb677eb"
+    },
+    {
+     "foto": "rgb/439.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "0fa0ad44074bca6319833c37ebc8beef120b838f787a54f32d36d6957f33bd57"
+    },
+    {
+     "foto": "rgb/446.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "ce38ef6e5b411eac07f39f21700416bf1566db4c104cb5e8622af4013038c69b"
+    },
+    {
+     "foto": "rgb/459.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "4715df7e21dfe7157a7121a610d8dbece73d4c048279a98c0528222472b297c7"
+    },
+    {
+     "foto": "rgb/476.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "13d7b82352ba96969437824f6d5bcfe8d38cf4d6c298070a3cbf42ab1b3fe7dd"
+    },
+    {
+     "foto": "rgb/478.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "7005702cd831cea06a7f2d98c1f1b4cd57c974c0a305a1df75e750fddb72548f"
+    },
+    {
+     "foto": "rgb/479.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "a26327d16b440b8ceda76b1417ab7701209ce4c024b109458bb84afd9861160a"
+    },
+    {
+     "foto": "rgb/493.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "99213fadbd64cbbb875bef38c97466c31a780882a94df7b0c2cb5f17b748f9cd"
+    },
+    {
+     "foto": "rgb/513.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "e351ca1c2f0b994c7690f9ca213ee3f2bf78dca3bc2922ebb173f33353d73ba0"
+    },
+    {
+     "foto": "rgb/515.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "6ea9a42f3769e988d325cf3773ee0be24ca991eff4abcff3bb4dc5709a884246"
+    },
+    {
+     "foto": "rgb/522.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "6af22c7f09b844dce3b8869706e128ab9c94ee56ee874e42a575d683612cacfc"
+    },
+    {
+     "foto": "rgb/526.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "fddacc8e679c22795fc20fd7cc84bc08bbec717d8220babbf2e509c2ea6574dc"
+    },
+    {
+     "foto": "rgb/527.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b85199e41195749625adc7be9074c274c987c88bbca004da31170d71a3aa34b8"
+    },
+    {
+     "foto": "rgb/529.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "65186d240776ff422360c411adf5047002c0335daf066d6eb922960411cc61dc"
+    },
+    {
+     "foto": "rgb/536.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "3571fc3c077903167db4c2a7549ebbe8f78fc841b17ad2d40fa6e5a4105e1666"
+    },
+    {
+     "foto": "rgb/542.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "8b28e28864abf5710ea39195cf6a74080cbc610279411cf9ab7abfd356a6f447"
+    },
+    {
+     "foto": "rgb/543.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "00e370cb99aecde8a5d60a9d1e08820fde18cff7fa8d14034e72246fe455c3d7"
+    },
+    {
+     "foto": "rgb/546.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "5cf37d0cd824d8d14d6ff325b450e8687a10c5eb1c2d43dcaab6eeab58defdc7"
+    },
+    {
+     "foto": "rgb/554.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "0c319a7a3d040cdf765b02632e13171d15fa38b3504f007d5240ca4631ac5c52"
+    },
+    {
+     "foto": "rgb/563.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "e487546b46638aea0a4cd83fd5388750eab27313deb5bf3f6d3cde9838308d56"
+    },
+    {
+     "foto": "rgb/577.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b3bf59631eaffd9d3a6e39d581a1100bc1a23aec7a7590feb52eb389306baa9e"
+    },
+    {
+     "foto": "rgb/579.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "77fbf5fdc6361ac9d883fc9c75f816cab1b4465e7fa7dba9c46330174d246cb0"
+    },
+    {
+     "foto": "rgb/586.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "07d4044e822b264b02d3974a13f8d59a23b4809bb08f15131050cf78c1be3cbd"
+    },
+    {
+     "foto": "rgb/593.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "f85777ab89325c9776a656e4869f1837a6215784b12ce31bf9613501709b090d"
+    },
+    {
+     "foto": "rgb/608.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "8c514b196dafdb17a9e5f9526c3abf65bfeef7c7cacf58d623857ef6c5a4b32d"
+    }
+   ]
+  },
+  {
+   "experiment_id": "s1_seed20261206",
+   "epoca": 28,
+   "sha256_candidato": "ec1279dc9f7537251421281d1aa51e08a3f718c3fb4ab0b679a355f3755c658e",
+   "mapas": [
+    {
+     "foto": "rgb/001.jpg",
+     "altura": 3264,
+     "largura": 2448,
+     "tamanho": 31961216,
+     "sha256": "0a3b44117a4ae83b1af2a64790dff2d34ed04def3789f0562a31ed2885f7029f"
+    },
+    {
+     "foto": "rgb/019.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "26869a750bc6a2e3718f55034ad8694bce6d82e1efaafa2d5ca765e81f0016f1"
+    },
+    {
+     "foto": "rgb/023.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "5956f2a11af9fbb60d8de1c00b649fad2a9bc2c995f3df5fdd60d1aeed67f826"
+    },
+    {
+     "foto": "rgb/046.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "f6f02bbc70d3a0105fd84b942fa2a667e181dc47a9042d56e3d45a4edd7f17d5"
+    },
+    {
+     "foto": "rgb/054.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "daee143e69c7e16d55f86018beca8a9e69788b7e3ff7c09cc9f0d08c9490e1c9"
+    },
+    {
+     "foto": "rgb/056.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "4c5610c0555281567897a15bb50ec5d6cccc8dda7f3bc35a897ac1699e86b897"
+    },
+    {
+     "foto": "rgb/070.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "b50978a0585b14ccf2f1e46bf06c4bc3bed7eaf53fa9333ba610d47d48b35190"
+    },
+    {
+     "foto": "rgb/098.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "1e9c351e35fe3c63563376da33e30d6e61932fa1bb44f49958af7b3d6080e695"
+    },
+    {
+     "foto": "rgb/104.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "ecf3d89fadadff18d23777a52ab0e8abae1ac94d8a8e94b9214e83912aa0a721"
+    },
+    {
+     "foto": "rgb/114.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "1319bb4411ffb1b15f2d8cbdc6446667ec2c3d6f02b9cb09144a7e1e6fc321a5"
+    },
+    {
+     "foto": "rgb/124.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "05a516530b65ef4b6f1dbf34081ab6fb47f682203388897f6eedb02285eaf720"
+    },
+    {
+     "foto": "rgb/132.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "d221f736cdd117f68e876e3e4d13012994bbc5f881de80bc8d87726fdeca3625"
+    },
+    {
+     "foto": "rgb/134.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "b05fe1a8bd9399e8d7b99004c392c18dd46266702db5c6ae3f2ca80f09cf604e"
+    },
+    {
+     "foto": "rgb/143.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "7a1d7ec0da4196ccb147d863ab5acb894723dc1d86e48b7e926eedb97acc3fda"
+    },
+    {
+     "foto": "rgb/146.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "fb1806166e206ba59d10d77d16c41ddfc7c774800a0d2f8c679e212d1d21b8d3"
+    },
+    {
+     "foto": "rgb/148.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "9083e7321e8d819e3919f1017824096012744f593ebed49e06d2ba13a4c6c6bf"
+    },
+    {
+     "foto": "rgb/168.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "fc96abc8b00e8e2b18d2da4866209517d71cc0c2b668321ac73813983de15a02"
+    },
+    {
+     "foto": "rgb/170.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "5b0b62ae9f060a5edf6534d7df9d903076c2deca4b84486ba6b09bfc2c29bd58"
+    },
+    {
+     "foto": "rgb/185.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "5864fe731a044cef014486cc3aaa3de62c9bec18f9de78665b322a452d70929f"
+    },
+    {
+     "foto": "rgb/191.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "00f1ec4b6b23cd9bf99225848fbff5671aa04c98f4a8633d8a6c92d84b3cc93b"
+    },
+    {
+     "foto": "rgb/207.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "5c3c4d914c03a79d6baa7bc4ae8bc64ac6c4da1ece3d812e83932e58a4a78556"
+    },
+    {
+     "foto": "rgb/213.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "d532e336f2d8648d8dbbe01180d807fa0eac0f4c1223131211bf1f47ad94f899"
+    },
+    {
+     "foto": "rgb/216.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "c6107e457629f55c6468f98342908a99378c02586ae82bdd5b824579b7c76331"
+    },
+    {
+     "foto": "rgb/217.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "14d3cc04b8b1f14e556f923b95085ebe7d8d94d1c50658a3149b3f0c177bc62b"
+    },
+    {
+     "foto": "rgb/232.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "90450afacc209291b8539a506bb40a3e937a09a159e220b315f608b97e2763e6"
+    },
+    {
+     "foto": "rgb/243.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "b59719743ace6793a565584d8c4da1be3e28d7ff0ef94965c5d4af4aff325789"
+    },
+    {
+     "foto": "rgb/244.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "940fb6f0636415855fde0d7a797cadbfb621d313a78a98a1f364d17f229ddf3f"
+    },
+    {
+     "foto": "rgb/256.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "ea39301051942b4acb5d8cab6d7fb7efbe4804a858212525faec5c633a82efbf"
+    },
+    {
+     "foto": "rgb/257.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "d5cab297bba17e3982ba3ec01d6e0d7a6cd9a974793a07ca2624b2823c77a131"
+    },
+    {
+     "foto": "rgb/259.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "9e94c8139c53111489f9f221771b516e0c65ba75676746c651747cd5b7c3c343"
+    },
+    {
+     "foto": "rgb/274.jpg",
+     "altura": 2448,
+     "largura": 3264,
+     "tamanho": 31961216,
+     "sha256": "c3c9a9e9686bd1950ce0d3ab7417475708684d33cefc24c4e506cdd8684301bc"
+    },
+    {
+     "foto": "rgb/276.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "f448d7a15956de49169aafe5694a03190cd6e3b19dcdd87e41a8dd53e0b30e5b"
+    },
+    {
+     "foto": "rgb/282.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "f5cc1fe63fa47010516eed571a03b4894397e4a19982d9985cc4c6e2b37e6ce0"
+    },
+    {
+     "foto": "rgb/295.jpg",
+     "altura": 2448,
+     "largura": 3264,
+     "tamanho": 31961216,
+     "sha256": "0dd57dbc93bd4e7edab5dc514c562fbb99df92275221d44d0d4173f577e11367"
+    },
+    {
+     "foto": "rgb/323.jpg",
+     "altura": 3264,
+     "largura": 2448,
+     "tamanho": 31961216,
+     "sha256": "4d33155e0113dd1ba337d65a4a30cfb68a002011a4c16b8bcbf0ca190befa7d1"
+    },
+    {
+     "foto": "rgb/358.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "50229eb9386fa0609fc412ba9a0627a70ae23ef1c5cc8e5432522ee9ee6f2fb3"
+    },
+    {
+     "foto": "rgb/361.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "102f4c79cb73b921830dad345b6c03d351f34dc9ee614638b130d34c87932995"
+    },
+    {
+     "foto": "rgb/364.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "aa54a79e8c9b84ea5059d4f38b3b2ec958683191be2550b27da513e86ef703ab"
+    },
+    {
+     "foto": "rgb/366.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "57332d0f2dec54f8deb9ac5d335da9cca579389d29e94e9a0beb4c61452c2100"
+    },
+    {
+     "foto": "rgb/369.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "4e71cdf25c0a09057462fad4ce7b9638d97b2693f4d6a29b6a83f11aa903a102"
+    },
+    {
+     "foto": "rgb/372.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "3332069d04e17c2730814a2c5b38258428d133ba9147ccf5b0047e0552ce3c76"
+    },
+    {
+     "foto": "rgb/374.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "ed51c2e182ee9ed3991e8e06ccf23f4f3dc26281149a1e848c53a3273e1f43bf"
+    },
+    {
+     "foto": "rgb/379.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "2e492283979af8b9dd5a88a0b4c988759693849df39543246246f463c4a14558"
+    },
+    {
+     "foto": "rgb/416.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "14a964c63b6ee29b40effdfd2da9f10d6506dfee3a0f7772c7353c049ea3283a"
+    },
+    {
+     "foto": "rgb/431.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "be3f3e589e7a8744e0a3acf5ba21a67147f38378b777f9733f2c9cee28598be9"
+    },
+    {
+     "foto": "rgb/439.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "3e2b86916b46e1321845315cb27cefd367b82a7fb3488caf697cfc0e94575a32"
+    },
+    {
+     "foto": "rgb/446.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "d5b6a461d17634250e454ee0878a9036af2585eb90caaeb052135423712dfdb6"
+    },
+    {
+     "foto": "rgb/459.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "3e342b8991cb2dc15021f1ad2f0f11e6073257b71edb1ca659b44cf8a67e0043"
+    },
+    {
+     "foto": "rgb/476.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "8c9947c5ad63cd4007e2f3bd4c4fd6f129e34377cff65cbf3948931c549e6c4d"
+    },
+    {
+     "foto": "rgb/478.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "4b8e63e43820cbe54a3148b2b877d6e8b02634fc3e4773466371878a22ae66a2"
+    },
+    {
+     "foto": "rgb/479.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "69f9e172c201eadbbfa4544a5e0ece9448e5bf4c81b4c6d533fd431cb8094e91"
+    },
+    {
+     "foto": "rgb/493.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "190f1228c57d9a1ce08ff51cbd972ef38b9c709fc91bd8fb9b23026866429e9e"
+    },
+    {
+     "foto": "rgb/513.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "aede32d73629aa25954f7869c11bc8757339bbcac24b9b8a2761d64ecad49460"
+    },
+    {
+     "foto": "rgb/515.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "2ad5894a7ba865c609a081781a94c32d78d6a505f06ec852b9f3c479a275c1ef"
+    },
+    {
+     "foto": "rgb/522.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "eaeca7a83ab120d0d18c0428c633d86a7784119cbaf3cbca05280c105a8be1a8"
+    },
+    {
+     "foto": "rgb/526.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "467536c3f358d2053cd879d1a3a244f28330f37d35d0faef0e97a48c2e0c7ecb"
+    },
+    {
+     "foto": "rgb/527.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "ab7b5cd418dccf3d02a5b953c62f00fa0477179819b6cc8b64af5b2d9f2fe729"
+    },
+    {
+     "foto": "rgb/529.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "a744ebeae0459bb7446a23cc163dc0404cead7760f6d5a48b6bb88d7fe508a8f"
+    },
+    {
+     "foto": "rgb/536.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "72f619c1ce385b0d459b9c575549e2824011a5729bc522879ca5f38b762c2ada"
+    },
+    {
+     "foto": "rgb/542.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "aade80e83d631a560798a007b4bd9adc4f523adf48f32ccdc16aff711338ebbc"
+    },
+    {
+     "foto": "rgb/543.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "3c6894ec13a0e1bb633690c7364be80764eac8da9a484e33669d4bf9a11b4e79"
+    },
+    {
+     "foto": "rgb/546.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "8456728de9cff0dfd3cf3ebad025e7a6d137122d9f9b99cc742053170e27f588"
+    },
+    {
+     "foto": "rgb/554.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "a75e740b21354d621c7dec85055d3d69c08cc99122441ebf069a456cf49de70d"
+    },
+    {
+     "foto": "rgb/563.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "ada84127b167afec4cba1cf2d3eb8b28a50eb35908df19dc8b5d46f4a6c9f744"
+    },
+    {
+     "foto": "rgb/577.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "3ff008bd9889e46b9e829fb8b816e0ba5313987d8c18e7eeca464516c0b1e122"
+    },
+    {
+     "foto": "rgb/579.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "674c0f361cf3ebaa27ba658f0dc9ad8f65fa14d89e5f5812e1dc2ec560b28f73"
+    },
+    {
+     "foto": "rgb/586.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "496465da84b6e6842c61c4e056c7383aeaa442be0a87dce2879f5969cd6f2d4f"
+    },
+    {
+     "foto": "rgb/593.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b57fecdfe230b11ccce4d9457ccefa7308900a8d5a1227f5e27459d67378f3cd"
+    },
+    {
+     "foto": "rgb/608.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "6510234511f212c6122044103301cb55b7c4b868669790c722cbbb839902fd4c"
+    }
+   ]
+  },
+  {
+   "experiment_id": "s1_seed20261207",
+   "epoca": 26,
+   "sha256_candidato": "b70a59cd0135ea1837d2fb4cc14aa9e53b5bb031f78a22c6092c86d40a7817c0",
+   "mapas": [
+    {
+     "foto": "rgb/001.jpg",
+     "altura": 3264,
+     "largura": 2448,
+     "tamanho": 31961216,
+     "sha256": "380b2d022cb9ac88ac3e8c87fb8e9fcc3203afd049cb456c9b82af67cb356977"
+    },
+    {
+     "foto": "rgb/019.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "c10c583e161a6936fc4c83f48ee3783b5893269e0794b3251380f326a1bd3a21"
+    },
+    {
+     "foto": "rgb/023.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "e42f28e9dd55557fcdc539d209782bad01b838baae70e2cea24872fe035c53a6"
+    },
+    {
+     "foto": "rgb/046.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "694386774831979f01c9985afbad032cc3e1c05e08b84793f235de51e71450c5"
+    },
+    {
+     "foto": "rgb/054.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "eff6b771ec301730f3bf684a6893e762468ba3f3142766421c7b5e69f7cc2b9d"
+    },
+    {
+     "foto": "rgb/056.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "c0e1968d4af32d2fd7bf7968ac3dcd4007e4a304bd35c0bb1c8c8aabc018d191"
+    },
+    {
+     "foto": "rgb/070.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "989bd9af51149a6cd63d1bf80402ab2d9bae76ae2c503ea6fdeb6bb072e87138"
+    },
+    {
+     "foto": "rgb/098.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "9df71249f8eb8bdd3a10ef017880761f124c8ac9b9aeeb8ff3ecc2a712062244"
+    },
+    {
+     "foto": "rgb/104.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "d76aff6240a0279196a868c11080014ce61113c88f9f6143ca6a820003df801d"
+    },
+    {
+     "foto": "rgb/114.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "ca0e47e4ee4c2d9d49b562e1a2ca4fe5587ef9bdda9be08c347df48184af0f86"
+    },
+    {
+     "foto": "rgb/124.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a751b8f8163c588797a25a868181d1466a485a66102992db518cefe5df6644c1"
+    },
+    {
+     "foto": "rgb/132.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a100fe47a64f3532571489cbff8aaa0858c6ce83cd8cc97521be220cf97edf70"
+    },
+    {
+     "foto": "rgb/134.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "e282cfce78163ba79f68c079d3186fbf83d195df5ebc3becffb792245a36ad67"
+    },
+    {
+     "foto": "rgb/143.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "2c68309b3adef2477fdce7c3bd7b8bccfb7dfbf4767216c63d56bc8db4dbf429"
+    },
+    {
+     "foto": "rgb/146.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "130905dc87f3c407bebff5a8d86aea58b1f5c444982dfff3d2879bf0ef9d3412"
+    },
+    {
+     "foto": "rgb/148.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "1d83b60a8189c4da163da32a7396503059bce483ab358dc250715f4d859dc41b"
+    },
+    {
+     "foto": "rgb/168.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "1d4e0b91aed72c7f54d533e732ba2d4204ec0b7b74fb72413f77319defc418de"
+    },
+    {
+     "foto": "rgb/170.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "84dc7c83a2d5306b1bf90627947878c49ba61243a6692b1d9355fa1ca25dfcaa"
+    },
+    {
+     "foto": "rgb/185.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "8c700c781bca964db0e9f141af049ca23ea0f25c9b72645330ddbf3909791d7d"
+    },
+    {
+     "foto": "rgb/191.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "cb8d571d1dd4de80c9b9b17a6da7a057d9a904ffc653568d9ec1ac242dd401bf"
+    },
+    {
+     "foto": "rgb/207.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "51007911b99e96c1595a3e61b86b174a7403380221e2f96002471829718349d4"
+    },
+    {
+     "foto": "rgb/213.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "4d1b396467e538ed8cfd825af09939e2ff0f7915b89f18ae477225a406a26c92"
+    },
+    {
+     "foto": "rgb/216.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "06463f66c97f4c5875b0c9fd8bf979dc7f3af5bf6fadc39a95ed3a71ad3577ec"
+    },
+    {
+     "foto": "rgb/217.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a5772be3cbf94cba74c0f249479f1e7b4ec6b89ff65ae33b7ff168da4a000356"
+    },
+    {
+     "foto": "rgb/232.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "d9cca5267cdbce87a663c25e4ca539addb7b3d7ebef71bc824dd07767a7b355a"
+    },
+    {
+     "foto": "rgb/243.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "36e659d057badc061ba35eeb6d5599d6740d8248f213dcbd27b65a3693a1310b"
+    },
+    {
+     "foto": "rgb/244.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "8c6f972e149342f607ab7aea428146a6c16a0144e666984edd80f5fb7da59dc3"
+    },
+    {
+     "foto": "rgb/256.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "0d6e0737959e594a3ae40e0bb27f3df1108255190f8f3171948eb5e80f321ebc"
+    },
+    {
+     "foto": "rgb/257.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "736f77806a8086241416ed1e9adc779c89d0ccd8cd376f07e0d9b7a017335d9f"
+    },
+    {
+     "foto": "rgb/259.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "20254db0b3bba1e0ebd49ca25f3b160ef1fabd303d83370fcf4013274792243c"
+    },
+    {
+     "foto": "rgb/274.jpg",
+     "altura": 2448,
+     "largura": 3264,
+     "tamanho": 31961216,
+     "sha256": "b3c1766bf65d87f2fa5d3c78b86194a8126f31956b18ca498e52ed13a7cc1bb3"
+    },
+    {
+     "foto": "rgb/276.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "a0001f344eaa5235a0d2a8eed8b2d584a5853ea2064ffd0c47662fd73f0c2b48"
+    },
+    {
+     "foto": "rgb/282.jpg",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "278a48f7d91508ae0138053e9652ca4d10ff2f8541a974f6dae3eef7f732c1fd"
+    },
+    {
+     "foto": "rgb/295.jpg",
+     "altura": 2448,
+     "largura": 3264,
+     "tamanho": 31961216,
+     "sha256": "547c541bfe8a21fad0c113d188a823412f84027ce9da832d35bedc29ac272888"
+    },
+    {
+     "foto": "rgb/323.jpg",
+     "altura": 3264,
+     "largura": 2448,
+     "tamanho": 31961216,
+     "sha256": "b4e0c55e4f523c6df5b1a48827e89a5aa25e097f84b04d83623526fd174241c4"
+    },
+    {
+     "foto": "rgb/358.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "d6d3a9a0b12e3caf742e1d633ef69236fb194395aa0cf82623b936e7dcd498b0"
+    },
+    {
+     "foto": "rgb/361.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "e8251360e743a2bbdb4d407e1d3b336a6b4fcf2697640842d150bd45e39bbcdd"
+    },
+    {
+     "foto": "rgb/364.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "50841c31882bf42975316da8eaf1b3f8b94c7aa69723d8b536050ab09daef1a1"
+    },
+    {
+     "foto": "rgb/366.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "7193ce103ac4cfefeea32eb50725d3aac5d7e7c70a4a94ffc135d1136148085a"
+    },
+    {
+     "foto": "rgb/369.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "c1cd4568542c03b136dcf83b7897d866a449909acfd8719cbf33535b01248aba"
+    },
+    {
+     "foto": "rgb/372.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "142df7304b4921a6e76967b9d40e703c657dd8cba1a65d82215e219df33d5c58"
+    },
+    {
+     "foto": "rgb/374.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "bf3543565e84c9359043e174e658421aa9318674e8a61f0dd51f444d372ea4ee"
+    },
+    {
+     "foto": "rgb/379.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "d937e7a0c3812d5f4607b88b6c8005e9eff50ff575258031de13d9e92accd975"
+    },
+    {
+     "foto": "rgb/416.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b87e1d7ac7c101f75b971d3de625cfdf61a1b3b05ed0f383e9a50b8ce52d54da"
+    },
+    {
+     "foto": "rgb/431.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "d7832e3e835bdf2b42ba83710cd0d54ad1ef3cc0f16774e5530e46680c586486"
+    },
+    {
+     "foto": "rgb/439.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b3025a3727790d705c7eb2acf5a2035249877d3c7a1356ebdd44d3a12a01f428"
+    },
+    {
+     "foto": "rgb/446.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "85a4e67efa3511105426091175395af1b8e01b60dcab94bc9592baee3797a2f4"
+    },
+    {
+     "foto": "rgb/459.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b8edf194c0ce5bf846159dff81e66dafecc6387765f57425abb6c52449acd12c"
+    },
+    {
+     "foto": "rgb/476.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b4619bdf0527bb541aa26078f51815986959394714fce9e681043a9970d387fc"
+    },
+    {
+     "foto": "rgb/478.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "d8401d8e4239a1f666426bce66515a95397ffc69d0582e07756aa107f1f1efab"
+    },
+    {
+     "foto": "rgb/479.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "94112847a991e9e19e0509ef925c2c110ca70c01e80593b57c75343f92f375b8"
+    },
+    {
+     "foto": "rgb/493.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "4847cd28449ad9ce0de9aec802fb8c30ef5c996965790cfd76f22ab8268d2bd0"
+    },
+    {
+     "foto": "rgb/513.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "679a51fb359f7045170eddf7300fe2b8d38cfcc9ef6cf7334b2692858038b582"
+    },
+    {
+     "foto": "rgb/515.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "5fa746a19c3628faa0f13a7efc1cba7ad96844a5703a2fa2e3ba930a2766f77f"
+    },
+    {
+     "foto": "rgb/522.JPG",
+     "altura": 3024,
+     "largura": 4032,
+     "tamanho": 48771200,
+     "sha256": "ba15419535550a8befc2e02bf1cc5a6f686a7ce2b905362b76cac2b5b950a3a4"
+    },
+    {
+     "foto": "rgb/526.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "ff5ef1123f593d02a5f526fded5d4214612a7dff1ec7f34247fa42cb35391b90"
+    },
+    {
+     "foto": "rgb/527.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "7b402caf530280174157fef0376b39e5b0ea51cfcf34794644e8715f0950fb18"
+    },
+    {
+     "foto": "rgb/529.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "b171a51cf8766ff0b0b50838e9dd5d5a0a6d924e1b1289d9742b33b6ad76c2b4"
+    },
+    {
+     "foto": "rgb/536.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "4b77ea9b7edbf50129b0381d0272f2492e4d279b79c6f9c0aedda40c0485f96a"
+    },
+    {
+     "foto": "rgb/542.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "1123a4f521e5343ccc709d8a881df42e397cbfd38ef2f6a8137a6d392d598e69"
+    },
+    {
+     "foto": "rgb/543.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "49c6315bd5cc12fab34702aa1abcca5e3ccb978668001dd432810a7ef910f64d"
+    },
+    {
+     "foto": "rgb/546.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "beacc61689ee21d08757dd81e9e87b26c8a132e47370d2893ae5493147e58de4"
+    },
+    {
+     "foto": "rgb/554.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "e286e9d83436bb535fd87e0b631cb02ebe3fe24fa8512e18e0f2338f30d4c22a"
+    },
+    {
+     "foto": "rgb/563.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "8fc6b70b2079ff040b0426328144003d69baeb17d8be8c5e2f0e6e9db11478a9"
+    },
+    {
+     "foto": "rgb/577.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "876bcbef2612983fbc6d7373f6e3c61c16f7cbb4b6fdc76dda86b7ae56d9489f"
+    },
+    {
+     "foto": "rgb/579.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "f987ee4fc7aa7722d984a5f109e161c7862e24abea12e1985d78908f9a5d5061"
+    },
+    {
+     "foto": "rgb/586.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "841914f202c92f93c34701234e809c5f8784451eadc7be2f17eb6a6ba5648024"
+    },
+    {
+     "foto": "rgb/593.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "4d22c554afd46616af6f50c7002e281a60b774a1fb22962698d339b70c908890"
+    },
+    {
+     "foto": "rgb/608.JPG",
+     "altura": 4032,
+     "largura": 3024,
+     "tamanho": 48771200,
+     "sha256": "c0662c990c3638a8a89f591fe53682e603576e5abf243021e952c70c3b423eff"
+    }
+   ]
+  }
+ ]
+}
