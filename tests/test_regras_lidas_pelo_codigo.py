@@ -29,6 +29,8 @@ RECUSADOS: dict[str, object] = {
     "agregacao_dice": "tile",
     "otimizador": "sgd",
     "programacao_taxa": "constante",
+    # O plano o lê da cópia das regras, e não do objeto (A105).
+    "escalas_treino": (1,),
     # Conferidos contra outro campo, que o código lê.
     "fator_reducao_unet": 16,
     "n_seeds_por_configuracao": 2,
@@ -41,7 +43,12 @@ SEM_CODIGO: dict[str, str] = {
     "metrica_decisao": "o código da comparação no teste é da Sprint 4e",
     "avaliacoes_teste_por_conjunto": "o selo do teste nasce antes da Sprint 4e",
     "unidades_bootstrap": "o bootstrap da comparação é da Sprint 4e",
-    "max_experimentos_adicionais": "a conferência dos planos nasce antes da 4b",
+    "limiares_rede": "a leitura dos vencedores na grade nova é da Sprint 4b",
+    "tamanhos_minimos_rede": "a limpeza da rede é da Sprint 4d",
+    "regra_mascara_reduzida": "o treino na escala reduzida é da Sprint 4b",
+    "perda_maxima_dice": "a decisão da resolução é da Sprint 4b",
+    "tolerancia_f1": "o cálculo nasce antes da leitura da 4b (A103)",
+    "minimo_pixels_tile": "o cálculo nasce antes da leitura da 4b (A103)",
     "proporcao_relevante_mascaras": "calibrou a inspeção das máscaras, encerrada",
     "epocas_sonda": "a sonda está encerrada; o limite foi digitado no comando",
 }

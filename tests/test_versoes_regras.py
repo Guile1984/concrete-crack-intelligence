@@ -26,7 +26,7 @@ from concrete_crack.infrastructure.registro_execucao_json import (
     ler_registro,
 )
 from concrete_crack.presentation import treino
-from test_treino_comando import AMBIENTE, montar_raiz
+from test_treino_comando import AMBIENTE, montar_raiz, planejar_sem_referencia
 from test_treino_escolher import linhas_coerentes
 
 RAIZ_REAL = Path(__file__).resolve().parents[1]
@@ -191,7 +191,7 @@ def test_leituras_usam_as_regras_do_registro_e_nao_as_atuais(
 
 
 def planejar(raiz: Path):
-    return treino.planejar(
+    return planejar_sem_referencia(
         raiz, "e1_ficticio", REGRAS_V1.seeds_treino[0], "h", "v", "s1_seed20261205"
     )
 

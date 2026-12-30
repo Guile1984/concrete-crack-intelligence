@@ -168,7 +168,7 @@ O pipeline é uma cadeia de artefatos com hash: cada etapa lê só o que a anter
 | Mecanismo | Como funciona | Cobre | Situação em 2026-12-28 |
 | --- | --- | --- | --- |
 | Hipótese antes do resultado | O registro nasce planejado, com hipótese e regra de decisão, e é commitado antes do treino; o Colab clona esse commit | R20 | Em uso desde a Sprint 3 |
-| Uma variável por vez | Um serviço recusa registrar se mais de um campo diferir da referência (a seed não conta) | R14 | **Ainda não implementada**; obrigatória antes da Sprint 4b (A87) |
+| Uma variável por vez | O comando `planejar` recusa registrar se mais de um campo diferir da referência (a seed não conta), se a variável declarada não for a que mudou ou se passar do limite de configurações além do S1 | R14 | Implementada em 2026-12-30 (A105) |
 | Selo do teste (A3) | A avaliação no teste exige configuração e limiar congelados e grava teste\_avaliado; uma segunda tentativa falha, salvo justificativa registrada; vale por conjunto de teste | R20 | **Ainda não implementado**; obrigatório antes da Sprint 4e (A87) |
 | Falhas ficam | Execuções falhadas ou abandonadas permanecem; o número de execuções por hipótese vai ao relatório | Resultados negativos | Em uso desde a Sprint 3; o relatório é da Sprint 7 |
 

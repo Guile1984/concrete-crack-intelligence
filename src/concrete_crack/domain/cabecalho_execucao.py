@@ -73,6 +73,8 @@ class Plano:
         seed: A semente da execução.
         regras: Cópia de todos os campos de ``REGRAS``.
         hash_regras: SHA-256 do texto canônico da cópia.
+        escala: Fator de redução da foto no treino; 1 é a nativa. Os registros
+            da versão 1 das regras não têm o campo, e valem 1 (A105).
     """
 
     experiment_id: str
@@ -86,6 +88,7 @@ class Plano:
     seed: int
     regras: Mapping[str, object]
     hash_regras: str
+    escala: int = 1
 
     def __post_init__(self) -> None:
         """Recusa um plano incompleto ou com o hash das regras errado."""
@@ -109,6 +112,12 @@ class Plano:
             raise ValueError(
                 "O hash das regras não confere com a cópia das regras: o registro "
                 "foi editado à mão ou as regras não são as da execução."
+            )
+        permitidas = tuple(self.regras.get("escalas_treino", (1,)))
+        if type(self.escala) is not int or self.escala not in permitidas:
+            raise ValueError(
+                f"A escala {self.escala!r} não é uma das permitidas pelas regras do "
+                f"plano: {permitidas}."
             )
 
 

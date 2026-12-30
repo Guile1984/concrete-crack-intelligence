@@ -44,8 +44,8 @@ from .medicao_tiles import mascaras_do_treino
 
 FORMATO = 1
 INTERVALO_PROGRESSO = 10
-GANHO_MINIMO_CLDICE = 0.005
-"""O ganho mínimo da A97 e da A98; vai para a versão 2 das regras (passo 15g)."""
+GANHO_MINIMO_CLDICE = REGRAS.ganho_minimo_cldice
+"""O ganho mínimo da A97 e da A98."""
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

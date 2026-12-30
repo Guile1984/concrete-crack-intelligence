@@ -59,9 +59,12 @@ def registro_em_dict(registro: RegistroExecucao) -> dict:
         ]
         if registro.resultado.ambiente_escolha is None:
             del resultado["ambiente_escolha"]
+    plano = asdict(registro.plano)
+    if "escalas_treino" not in registro.plano.regras:
+        del plano["escala"]
     return {
         "status": registro.andamento.status,
-        "plano": asdict(registro.plano),
+        "plano": plano,
         "ambiente": None if registro.ambiente is None else asdict(registro.ambiente),
         "resultado": resultado,
         "motivo": registro.motivo,
@@ -82,6 +85,9 @@ def registro_de_dict(conteudo: dict) -> RegistroExecucao:
             blocos, ou as durações gravadas não baterem com as calculadas.
         KeyError: Se faltar um campo.
     """
+    plano = conteudo["plano"]
+    if "escalas_treino" in plano["regras"] and "escala" not in plano:
+        raise ValueError("O plano não diz a escala do treino (A105).")
     resultado = None
     if conteudo["resultado"] is not None:
         bruto = dict(conteudo["resultado"])
@@ -98,7 +104,7 @@ def registro_de_dict(conteudo: dict) -> RegistroExecucao:
             bruto["ambiente_escolha"] = AmbienteEscolha(**bruto["ambiente_escolha"])
         resultado = Resultado(**bruto)
     registro = RegistroExecucao(
-        plano=Plano(**conteudo["plano"]),
+        plano=Plano(**plano),
         andamento=Andamento(
             status=conteudo["status"],
             epocas=tuple(LinhaEpoca(**linha) for linha in conteudo["epocas"]),

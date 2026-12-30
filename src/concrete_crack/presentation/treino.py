@@ -3,7 +3,8 @@
 Uso, a partir da raiz do projeto, cada comando numa linha só::
 
     python -m concrete_crack.presentation.treino planejar <experiment_id>
-        --seed 20261205 --hipotese "..." --variavel "..." --referencia "..."
+        --seed 20261205 --escala 2 --hipotese "..." --variavel escala
+        --referencia s1_seed20261205
     python -m concrete_crack.presentation.treino rodar <experiment_id>
         --drive /content/drive/MyDrive/concrete-crack --unidades 199.4
         [--ate-epoca 2] [--leitores 8]
@@ -23,7 +24,10 @@ O ``planejar`` roda no computador local e grava o registro "planejado" em
 de ``REGRAS`` e o hash deles, a versão do CCSD da ficha de procedência, o
 hash do manifesto de arquivos e o do split, e a seed, que tem de ser uma das
 ``seeds_treino`` (A76). O arquivo é commitado antes de rodar (A79, item 1), e
-o comando recusa sobrescrever um registro que já existe.
+o comando recusa sobrescrever um registro que já existe. A referência tem de
+ser um treino concluído, e o plano só pode diferir dela numa variável, que o
+código calcula e confere com a ``--variavel`` ("nenhuma" se só a seed mudar);
+também recusa a configuração que passar do limite além do S1 (A105).
 
 O ``rodar`` roda no Colab, no clone do commit do plano, e segue as decisões 1
 a 5 do passo 9l, com as conferências baratas antes das caras: pasta limpa e
@@ -113,6 +117,8 @@ from ..config.caminhos import (
     pasta_tiles,
 )
 from ..config.regras import (
+    EQUIVALENTE_NO_S1,
+    NAO_MUDAM_O_TREINO,
     REGRAS,
     REGRAS_V1,
     VERSOES_REGRAS,
@@ -151,6 +157,7 @@ from ..domain.sonda import (
     decidir,
 )
 from ..domain.tiles_treino import ids_do_treino, separar_por_fissura
+from ..domain.uma_variavel import conferir_quantidade, conferir_uma_variavel
 from ..domain.versoes_regras import conferir_versoes, versao_do_hash
 from ..infrastructure.ambiente_treino_json import (
     AmbienteTreino,
@@ -258,15 +265,16 @@ def regras_do_plano() -> dict:
     return json.loads(json.dumps(dataclasses.asdict(REGRAS)))
 
 
-def planejar(
+def montar_plano(
     raiz: Path,
     experiment_id: str,
     seed: int,
     hipotese: str,
     variavel_alterada: str,
     execucao_referencia: str,
-) -> RegistroExecucao:
-    """Monta o plano a partir das regras e dos manifestos e grava o registro.
+    escala: int = 1,
+) -> Plano:
+    """Monta o plano a partir das regras e dos manifestos, sem gravar.
 
     Args:
         raiz: Raiz do projeto.
@@ -275,9 +283,7 @@ def planejar(
         hipotese: O que a execução quer mostrar.
         variavel_alterada: O que muda em relação à referência.
         execucao_referencia: O ``experiment_id`` comparado.
-
-    Returns:
-        O registro gravado, com status "planejado".
+        escala: Fator de redução da foto, um dos ``REGRAS.escalas_treino``.
 
     Raises:
         FileExistsError: Se o registro já existir.
@@ -305,7 +311,7 @@ def planejar(
     if carregar_registro_divisao(split).sha256_manifesto != sha_manifesto:
         raise ValueError("O split não é do manifesto de arquivos atual.")
     regras = regras_do_plano()
-    plano = Plano(
+    return Plano(
         experiment_id=experiment_id,
         hipotese=hipotese,
         variavel_alterada=variavel_alterada,
@@ -317,11 +323,80 @@ def planejar(
         seed=seed,
         regras=regras,
         hash_regras=hash_das_regras(regras),
+        escala=escala,
     )
+
+
+def gravar_plano(raiz: Path, plano: Plano) -> RegistroExecucao:
+    """Grava o registro "planejado"; as conferências são do ``planejar``."""
     registro = RegistroExecucao(plano=plano, andamento=Andamento())
+    destino = caminho_registro_execucao(raiz, plano.experiment_id)
     destino.parent.mkdir(parents=True, exist_ok=True)
     gravar_registro(registro, destino)
     return registro
+
+
+def planos_registrados(raiz: Path) -> list[Plano]:
+    """Os planos de todos os treinos em ``experiments/``, em ordem de nome.
+
+    Os outros JSON da pasta (sondas curtas e ajuste do Frangi) não têm plano.
+    """
+    planos = []
+    for caminho in sorted((raiz / "experiments").glob("*.json")):
+        if "plano" in json.loads(caminho.read_text(encoding="utf-8")):
+            planos.append(ler_registro(caminho).plano)
+    return planos
+
+
+def planejar(
+    raiz: Path,
+    experiment_id: str,
+    seed: int,
+    hipotese: str,
+    variavel_alterada: str,
+    execucao_referencia: str,
+    escala: int = 1,
+) -> RegistroExecucao:
+    """Monta o plano, confere-o contra a referência e grava o registro (A105).
+
+    Args:
+        raiz: Raiz do projeto.
+        experiment_id: Como em ``montar_plano``.
+        seed: Como em ``montar_plano``.
+        hipotese: Como em ``montar_plano``.
+        variavel_alterada: O campo que muda, ou "nenhuma" se só a seed mudar.
+        execucao_referencia: O ``experiment_id`` de um treino concluído.
+        escala: Como em ``montar_plano``.
+
+    Returns:
+        O registro gravado, com status "planejado".
+
+    Raises:
+        FileExistsError, ValueError: Como em ``montar_plano``.
+        FileNotFoundError: Também se faltar o registro da referência ou do S1.
+        ValueError: Também se o plano não mudar exatamente o que declara, ou
+            passar do limite de configurações além do S1.
+    """
+    plano = montar_plano(
+        raiz,
+        experiment_id,
+        seed,
+        hipotese,
+        variavel_alterada,
+        execucao_referencia,
+        escala,
+    )
+    referencia = ler_registro(caminho_registro_execucao(raiz, execucao_referencia))
+    conferir_uma_variavel(plano, referencia, EQUIVALENTE_NO_S1, NAO_MUDAM_O_TREINO)
+    conferir_quantidade(
+        plano,
+        planos_registrados(raiz),
+        ler_registro(caminho_registro_execucao(raiz, ids_do_s1()[0])).plano,
+        EQUIVALENTE_NO_S1,
+        NAO_MUDAM_O_TREINO,
+        REGRAS.max_experimentos_adicionais,
+    )
+    return gravar_plano(raiz, plano)
 
 
 def regras_do_registro(hash_regras: str) -> RegrasPreRegistradas:
@@ -339,12 +414,18 @@ def conferir_regras(plano: Plano) -> None:
     Vale para o que é novo (rodar e escolher): só a versão atual serve (A93).
 
     Raises:
-        ValueError: Se o hash de ``REGRAS`` for outro.
+        ValueError: Se o hash de ``REGRAS`` for outro, ou se o plano pedir uma
+            escala que o código ainda não treina.
     """
     if hash_das_regras(dataclasses.asdict(REGRAS)) != plano.hash_regras:
         raise ValueError(
             "As regras do código não são as do plano: o commit clonado não é o "
             "do plano, ou as regras mudaram depois dele."
+        )
+    if plano.escala != FATOR_NATIVO:
+        raise ValueError(
+            f"O plano pede a escala {plano.escala}, e este código ainda treina e "
+            "escolhe só na nativa; a reduzida nasce na Sprint 4b (A105)."
         )
 
 
@@ -1394,11 +1475,16 @@ def _executar_planejar(raiz: Path, args: argparse.Namespace) -> None:
         args.hipotese,
         args.variavel,
         args.referencia,
+        args.escala,
     )
     plano = registro.plano
     destino = caminho_registro_execucao(raiz, plano.experiment_id)
     print(f"Registro planejado gravado em {destino}")
-    print(f"Seed: {plano.seed}; hash das regras: {plano.hash_regras[:12]}")
+    print(
+        f"Seed: {plano.seed}; escala: {plano.escala}; variável em relação a "
+        f"{plano.execucao_referencia}: {plano.variavel_alterada}; hash das regras: "
+        f"{plano.hash_regras[:12]}"
+    )
     print("Faça o commit e o push antes de rodar no Colab (A79, item 1).")
 
 
@@ -1602,6 +1688,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     planejar_p.add_argument("--hipotese", required=True)
     planejar_p.add_argument("--variavel", required=True)
     planejar_p.add_argument("--referencia", required=True)
+    planejar_p.add_argument("--escala", type=int, default=FATOR_NATIVO)
     rodar_p = subcomandos.add_parser("rodar", help="roda uma sessão no Colab")
     rodar_p.add_argument("experiment_id")
     rodar_p.add_argument("--drive", type=Path, required=True)

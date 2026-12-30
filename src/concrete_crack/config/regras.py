@@ -28,6 +28,13 @@ _UNICO_IMPLEMENTADO: tuple[tuple[str, object, str], ...] = (
 """Campos que o código não lê: o único valor aceito e o que ele faz (A94)."""
 
 
+def crescente(valores: tuple[float, ...]) -> bool:
+    """Se os valores não são vazios e crescem sem repetição."""
+    return bool(valores) and all(
+        a < b for a, b in zip(valores, valores[1:], strict=False)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class RegrasPreRegistradas:
     """Constantes decididas no Discovery e na arquitetura, antes dos resultados.
@@ -615,11 +622,6 @@ class RegrasPreRegistradas:
 
     def _validar_grade_frangi(self) -> None:
         """Recusa uma grade do Frangi mal formada."""
-
-        def crescente(valores: tuple[float, ...]) -> bool:
-            """Diz se os valores são não vazios, crescentes e sem repetição."""
-            return bool(valores) and list(valores) == sorted(set(valores))
-
         escalas = self.escalas_frangi
         if not crescente(escalas) or escalas[0] <= 0:
             raise ValueError("As escalas devem ser positivas e crescentes.")
@@ -929,12 +931,114 @@ class RegrasPreRegistradas:
 REGRAS_V1 = RegrasPreRegistradas()
 """A versão 1, com que rodaram as sondas e o S1 (hash ``d4d15f29…``)."""
 
-VERSOES_REGRAS: tuple[RegrasPreRegistradas, ...] = (REGRAS_V1,)
-"""Todas as versões, da mais antiga à atual (A93).
 
-Cada campo de uma versão nova deve declarar a que equivalia no S1, para que um
-experimento possa ser comparado com ele numa variável por vez (A93, item 5).
+@dataclass(frozen=True, slots=True)
+class RegrasV2(RegrasPreRegistradas):
+    """A versão 2: a 1, intacta, mais o que a Sprint 4a pré-registrou (A105).
+
+    Attributes:
+        limiares_rede: Limiares da leitura dos vencedores da rede, na 4b e na
+            4d; a escolha da época continua com ``limiares_frangi`` (A101).
+        tamanhos_minimos_rede: Tamanhos mínimos de componente da grade da 4d,
+            em pixels na resolução nativa; 0 desliga a limpeza (A101).
+        regra_mascara_reduzida: Quando um bloco da máscara reduzida é fissura:
+            "maioria", com metade ou mais dos pixels, ou "qualquer" (A99).
+        ganho_minimo_cldice: Ganho médio de clDice para uma mudança substituir
+            a referência (A97).
+        perda_maxima_dice: Até onde o limite inferior da diferença de Dice pode
+            cair, em valor absoluto (A97).
+        tolerancia_f1: O k do F1 com tolerância, em pixels (A103).
+        minimo_pixels_tile: Pixels de fissura que tornam um tile positivo, no
+            gabarito e na previsão (A103).
+        escalas_treino: Fatores de redução com que um plano pode treinar; 1 é a
+            escala nativa (A52, A105).
+    """
+
+    limiares_rede: tuple[float, ...] = (
+        0.05,
+        0.15,
+        0.25,
+        0.35,
+        0.45,
+        0.55,
+        0.65,
+        0.75,
+        0.85,
+        0.95,
+        0.975,
+        0.99,
+    )
+    tamanhos_minimos_rede: tuple[int, ...] = (0, 100, 1000)
+    regra_mascara_reduzida: str = "maioria"
+    ganho_minimo_cldice: float = 0.005
+    perda_maxima_dice: float = 0.005
+    tolerancia_f1: int = 2
+    minimo_pixels_tile: int = 100
+    escalas_treino: tuple[int, ...] = (1, 2)
+
+    def __post_init__(self) -> None:
+        """Recusa valores incoerentes entre si ou com a versão 1."""
+        RegrasPreRegistradas.__post_init__(self)
+        limiares = self.limiares_rede
+        if not crescente(limiares) or limiares[0] <= 0 or limiares[-1] >= 1:
+            raise ValueError("Os limiares da rede devem ser crescentes, em (0, 1).")
+        if not set(self.limiares_frangi) <= set(limiares):
+            raise ValueError(
+                "A grade da rede deve conter a da escolha da época, para as duas "
+                "leituras se compararem (A101)."
+            )
+        tamanhos = self.tamanhos_minimos_rede
+        if not crescente(tamanhos) or tamanhos[0] != 0:
+            raise ValueError(
+                "Os tamanhos mínimos da rede devem ser crescentes a partir de 0, a "
+                "opção sem limpeza."
+            )
+        if self.regra_mascara_reduzida not in {"maioria", "qualquer"}:
+            raise ValueError("A regra da máscara reduzida é maioria ou qualquer.")
+        if not 0 < self.ganho_minimo_cldice < 1 or not 0 < self.perda_maxima_dice < 1:
+            raise ValueError("O ganho mínimo e a perda máxima devem estar em (0, 1).")
+        if self.tolerancia_f1 < 1:
+            raise ValueError("A tolerância do F1 deve ser de pelo menos 1 px.")
+        if not 1 <= self.minimo_pixels_tile <= self.lado_tile_nativo**2:
+            raise ValueError("O mínimo de fissura deve caber num tile.")
+        if self.escalas_treino != (1, self.fator_escala_reduzida):
+            raise ValueError("As escalas de treino são a nativa e a reduzida.")
+
+
+REGRAS_V2 = RegrasV2()
+"""A versão 2, com que rodam a Sprint 4b e as seguintes (A105)."""
+
+NAO_SE_APLICA = "não se aplica"
+
+EQUIVALENTE_NO_S1: dict[str, object] = {
+    "limiares_rede": REGRAS_V1.limiares_frangi,
+    "tamanhos_minimos_rede": (0,),
+    "regra_mascara_reduzida": NAO_SE_APLICA,
+    "ganho_minimo_cldice": NAO_SE_APLICA,
+    "perda_maxima_dice": NAO_SE_APLICA,
+    "tolerancia_f1": NAO_SE_APLICA,
+    "minimo_pixels_tile": NAO_SE_APLICA,
+    "escalas_treino": (1,),
+}
+"""A que cada campo posterior à versão 1 equivalia no S1 (A93, item 5)."""
+
+NAO_MUDAM_O_TREINO: dict[str, str] = {
+    "limiares_rede": "só na leitura dos vencedores, igual para a referência",
+    "tamanhos_minimos_rede": "só na configuração final da 4d",
+    "regra_mascara_reduzida": "só vale na escala reduzida, que já é a variável",
+    "ganho_minimo_cldice": "regra de decisão, depois do treino",
+    "perda_maxima_dice": "regra de decisão, depois do treino",
+    "tolerancia_f1": "métrica complementar, depois do treino",
+    "minimo_pixels_tile": "métrica complementar, depois do treino",
+    "escalas_treino": "lista o que é permitido; a escala usada está no plano",
+}
+"""Campos novos que não contam como variável de um experimento, e por quê.
+
+Um campo novo fora daqui conta: o plano é comparado com o equivalente no S1.
 """
 
-REGRAS = VERSOES_REGRAS[-1]
+VERSOES_REGRAS: tuple[RegrasPreRegistradas, ...] = (REGRAS_V1, REGRAS_V2)
+"""Todas as versões, da mais antiga à atual (A93)."""
+
+REGRAS: RegrasV2 = REGRAS_V2
 """A versão atual, a única com que se planeja, se roda e se escolhe."""

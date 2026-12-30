@@ -32,9 +32,8 @@ from concrete_crack.presentation.treino import (
     ids_do_s1,
     ler_s1,
     main,
-    planejar,
 )
-from test_treino_comando import AMBIENTE, montar_raiz
+from test_treino_comando import AMBIENTE, montar_raiz, planejar_sem_referencia
 from test_treino_escolher import (
     Fabrica,
     Segmentador,
@@ -50,7 +49,7 @@ class FabricaRuim(Fabrica):
 
 
 def planejar_seed(raiz: Path, seed: int):
-    return planejar(
+    return planejar_sem_referencia(
         raiz,
         f"s1_seed{seed}",
         seed,

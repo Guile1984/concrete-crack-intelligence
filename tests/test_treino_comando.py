@@ -48,10 +48,11 @@ from concrete_crack.presentation.treino import (
     configuracao_do_treino,
     fotos_da_validacao,
     gpu_pelo_nome,
+    gravar_plano,
     main,
+    montar_plano,
     pasta_do_treino,
     pesos_do_encoder,
-    planejar,
     registro_da_sessao,
 )
 from concrete_crack.services.treino import conferir_configuracao
@@ -86,8 +87,16 @@ def montar_raiz(tmp_path: Path) -> Path:
     return raiz
 
 
+def planejar_sem_referencia(raiz: Path, *argumentos):
+    """Grava um plano como os do S1, que não tinham um treino de referência.
+
+    As conferências contra a referência (A105) estão em ``test_uma_variavel``.
+    """
+    return gravar_plano(raiz, montar_plano(raiz, *argumentos))
+
+
 def planejar_padrao(raiz: Path, seed: int = REGRAS.seeds_treino[0]):
-    return planejar(
+    return planejar_sem_referencia(
         raiz,
         ID,
         seed,
@@ -155,11 +164,14 @@ def test_split_de_outro_manifesto_e_recusado(tmp_path: Path) -> None:
 def test_identificador_invalido_e_recusado(tmp_path: Path) -> None:
     raiz = montar_raiz(tmp_path)
     with pytest.raises(ValueError, match="experiment_id"):
-        planejar(raiz, "S1 com espaço", REGRAS.seeds_treino[0], "h", "v", "r")
+        montar_plano(raiz, "S1 com espaço", REGRAS.seeds_treino[0], "h", "v", "r")
 
 
 def test_main_grava_e_depois_recusa_repetir(tmp_path: Path, capsys) -> None:
     raiz = montar_raiz(tmp_path)
+    referencia = caminho_registro_execucao(raiz, "s1_seed20261205")
+    referencia.parent.mkdir()
+    shutil.copyfile(RAIZ_REAL / "experiments" / referencia.name, referencia)
     argv = [
         "--raiz",
         str(raiz),
@@ -170,9 +182,9 @@ def test_main_grava_e_depois_recusa_repetir(tmp_path: Path, capsys) -> None:
         "--hipotese",
         "h",
         "--variavel",
-        "v",
+        "nenhuma",
         "--referencia",
-        "r",
+        "s1_seed20261205",
     ]
     assert main(argv) == 0
     assert "commit e o push" in capsys.readouterr().out
