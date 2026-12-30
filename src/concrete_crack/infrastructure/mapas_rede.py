@@ -7,6 +7,7 @@ só vale se o recibo existe e bate com o arquivo; assim, uma execução
 interrompida não deixa um mapa pela metade que seria reaproveitado.
 """
 
+import hashlib
 import io
 import json
 from dataclasses import asdict, dataclass
@@ -41,6 +42,12 @@ class MapaGravado:
     sha256: str
 
 
+def caminho_do_mapa(pasta: Path, experiment_id: str, epoca: int, foto: str) -> Path:
+    """O arquivo ``.npy`` do mapa de uma foto com um candidato."""
+    nome = Path(nome_do_arquivo(foto)).with_suffix(".npy")
+    return pasta / experiment_id / f"e{epoca:02d}" / nome
+
+
 class ArmazemMapasRede:
     """Os mapas de um candidato, uma foto por arquivo."""
 
@@ -61,7 +68,7 @@ class ArmazemMapasRede:
             sha256_candidato: O SHA-256 do arquivo do candidato.
             ambiente: O código e as versões desta previsão.
         """
-        self.pasta = pasta / experiment_id / f"e{epoca:02d}"
+        self.pasta = pasta
         self.identidade = {
             "formato": FORMATO,
             "experiment_id": experiment_id,
@@ -75,7 +82,9 @@ class ArmazemMapasRede:
 
     def caminho(self, foto: str) -> Path:
         """O arquivo ``.npy`` do mapa de uma foto."""
-        return (self.pasta / nome_do_arquivo(foto)).with_suffix(".npy")
+        return caminho_do_mapa(
+            self.pasta, self.identidade["experiment_id"], self.identidade["epoca"], foto
+        )
 
     def ler_recibo(self, foto: str) -> MapaGravado | None:
         """O mapa já gravado de uma foto, conferido, ou None se for preciso fazer.
@@ -131,3 +140,16 @@ class ArmazemMapasRede:
         )
         gravar_conferido((texto + "\n").encode("utf-8"), caminho_recibo(destino))
         return gravado
+
+
+def ler_mapa(caminho: Path, esperado: MapaGravado) -> np.ndarray:
+    """Lê um mapa e exige que seja o do manifesto versionado (A102).
+
+    Raises:
+        FileNotFoundError: Se o arquivo não existir.
+        ValueError: Se os bytes não forem os do manifesto.
+    """
+    conteudo = caminho.read_bytes()
+    if hashlib.sha256(conteudo).hexdigest() != esperado.sha256:
+        raise ValueError(f"O mapa {caminho} não é o do manifesto.")
+    return np.load(io.BytesIO(conteudo), allow_pickle=False)

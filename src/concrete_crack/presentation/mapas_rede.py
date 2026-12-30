@@ -142,6 +142,19 @@ def gravar_manifesto(
     return destino
 
 
+def ler_manifesto(raiz: Path) -> dict[tuple[str, int], tuple[MapaGravado, ...]]:
+    """Os mapas do manifesto versionado, por (treino, época do vencedor).
+
+    Raises:
+        FileNotFoundError: Se o manifesto não existir; rode o ``mapas_rede``.
+    """
+    dados = json.loads(caminho_manifesto_mapas_s1(raiz).read_text(encoding="utf-8"))
+    return {
+        (v["experiment_id"], v["epoca"]): tuple(MapaGravado(**m) for m in v["mapas"])
+        for v in dados["vencedores"]
+    }
+
+
 def gravar_mapas_do_s1(
     raiz: Path,
     ambiente: AmbienteEscolha | None = None,
