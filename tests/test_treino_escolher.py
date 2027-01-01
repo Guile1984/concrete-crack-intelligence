@@ -200,6 +200,7 @@ def test_cache_novo_leva_a_chave_completa(tmp_path: Path) -> None:
         "limiares": list(REGRAS.limiares_frangi),
         "sobreposicao": 0.5,
         "metodo_esqueleto": "zhang",
+        "escala": 1,
         "lado": 512,
         "precisao": "float32",
         "hash_regras": plano.hash_regras,

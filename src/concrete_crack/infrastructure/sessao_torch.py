@@ -19,12 +19,14 @@ from pathlib import Path
 
 import torch
 
-from ..config.regras import RegrasPreRegistradas
+from ..config.regras import RegrasPreRegistradas, lado_do_tile
 from ..domain.identidade_execucao import IdentidadeExecucao
 from ..domain.programacao_taxa import ProgramacaoTaxa
+from ..ports.segmentador import Segmentador
 from .checkpoints import GuardaCheckpoints
 from .passo_treino import PassoTreino, criar_otimizador, criar_unet_inicial
 from .perda import PerdaBceDice
+from .segmentador_reduzido import SegmentadorReduzido
 from .segmentador_unet import SegmentadorUNet
 from .treino_torch import ArmazemTorch, ExecutorTorch, GravadorRegistroJson
 from .unet import UNetResNet18, carregar_pesos_encoder
@@ -92,14 +94,14 @@ class AdaptadoresTorch:
     Attributes:
         modelo: A U-Net, no dispositivo do treino.
         executor: O ``ExecutorTorch`` com o passo de treino.
-        segmentador: O ``SegmentadorUNet`` da validação de cada época.
+        segmentador: O segmentador da validação de cada época.
         armazem: O ``ArmazemTorch`` com os checkpoints.
         gravador: O ``GravadorRegistroJson``.
     """
 
     modelo: UNetResNet18
     executor: ExecutorTorch
-    segmentador: SegmentadorUNet
+    segmentador: Segmentador
     armazem: ArmazemTorch
     gravador: GravadorRegistroJson
 
@@ -177,25 +179,32 @@ def montar_segmentador(
     modelo: UNetResNet18,
     precisao: str,
     lado: int | None = None,
-) -> SegmentadorUNet:
+    escala: int = 1,
+) -> Segmentador:
     """O segmentador da validação de cada época (passo 9j, decisão 2).
 
     Args:
         regras: ``REGRAS``.
         modelo: A rede.
         precisao: A mesma precisão do treino.
-        lado: Lado dos tiles; None usa ``lado_tile_nativo`` (os testes usam
-            fotos pequenas).
+        lado: Lado dos tiles; None usa o da escala (os testes usam fotos
+            pequenas).
+        escala: O fator de redução com que a rede treina; 1 é a nativa.
+
+    Returns:
+        A U-Net sozinha na escala nativa; na reduzida, a U-Net dentro do
+        ``SegmentadorReduzido``. Nos dois casos, o mapa sai na resolução nativa.
     """
-    return SegmentadorUNet(
+    unet = SegmentadorUNet(
         modelo,
-        lado=regras.lado_tile_nativo if lado is None else lado,
+        lado=lado_do_tile(regras, escala) if lado is None else lado,
         sobreposicao=regras.sobreposicao_validacao_epoca,
         fracao_sigma=regras.sigma_peso_tile,
         peso_minimo=regras.peso_minimo_tile,
         precisao=precisao,
         tamanho_lote=regras.tamanho_lote,
     )
+    return unet if escala == 1 else SegmentadorReduzido(unet, escala)
 
 
 def montar_adaptadores(
@@ -209,6 +218,7 @@ def montar_adaptadores(
     identidade: IdentidadeExecucao,
     pasta_checkpoints: Path,
     destino_registro: Path,
+    escala: int = 1,
 ) -> AdaptadoresTorch:
     """Monta a rede, o otimizador e os adaptadores, na ordem da decisão 5.
 
@@ -223,6 +233,7 @@ def montar_adaptadores(
         identidade: Commit e hash das regras desta sessão.
         pasta_checkpoints: A pasta dos checkpoints, no Drive.
         destino_registro: O registro ``<experiment_id>.json``, no Drive.
+        escala: O fator de redução do plano; 1 é a nativa.
 
     Returns:
         Os adaptadores, prontos para o serviço de treino.
@@ -248,7 +259,7 @@ def montar_adaptadores(
     return AdaptadoresTorch(
         modelo=passo.modelo,
         executor=ExecutorTorch(passo),
-        segmentador=montar_segmentador(regras, passo.modelo, precisao),
+        segmentador=montar_segmentador(regras, passo.modelo, precisao, escala=escala),
         armazem=armazem,
         gravador=GravadorRegistroJson(destino_registro),
     )

@@ -1008,6 +1008,22 @@ class RegrasV2(RegrasPreRegistradas):
 REGRAS_V2 = RegrasV2()
 """A versão 2, com que rodam a Sprint 4b e as seguintes (A105)."""
 
+
+def lado_do_tile(regras: RegrasPreRegistradas, escala: int) -> int:
+    """O lado do tile numa escala, que cobre a mesma área da foto (A52).
+
+    Raises:
+        ValueError: Se a escala não for a nativa nem a reduzida.
+    """
+    lados = {
+        1: regras.lado_tile_nativo,
+        regras.fator_escala_reduzida: regras.lado_tile_reduzido,
+    }
+    if escala not in lados:
+        raise ValueError(f"Não há tiles na escala {escala}.")
+    return lados[escala]
+
+
 NAO_SE_APLICA = "não se aplica"
 
 EQUIVALENTE_NO_S1: dict[str, object] = {

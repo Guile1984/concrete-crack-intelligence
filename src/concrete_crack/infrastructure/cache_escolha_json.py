@@ -32,6 +32,7 @@ ITENS_DO_FORMATO_2 = (
     "sha256_manifesto_pixels",
     "arvore_src",
     "versoes",
+    "escala",
 )
 _AUSENTE = "ausente"
 SUFIXO_PARCIAL = ".parcial"

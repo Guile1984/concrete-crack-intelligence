@@ -30,6 +30,7 @@ CHAVE = {
     "sha256_manifesto_pixels": "e" * 64,
     "arvore_src": "a" * 40,
     "versoes": {"python": "3.12.13", "torch": "2.13.0"},
+    "escala": 1,
 }
 CACHE_DO_S1 = (
     '{"formato": 1, "chave": {"limiares": [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, '
@@ -73,6 +74,7 @@ def test_arquivo_fica_na_pasta_da_epoca_sem_sobra(tmp_path: Path) -> None:
     ("mudanca", "trecho"),
     [
         ({"sobreposicao": 0.0}, r"chave.sobreposicao (gravado 0.5, agora 0.0)"),
+        ({"escala": 2}, "chave.escala (gravado 1, agora 2)"),
         ({"hash_regras": "f" * 64}, f"chave.hash_regras (gravado {'d' * 64}, agora"),
         (
             {"sha256_manifesto_pixels": "f" * 64},
@@ -113,7 +115,8 @@ def test_varias_mudancas_aparecem_todas(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "nome", ["hash_regras", "sha256_manifesto_pixels", "arvore_src", "versoes"]
+    "nome",
+    ["hash_regras", "sha256_manifesto_pixels", "arvore_src", "versoes", "escala"],
 )
 def test_formato_2_exige_os_itens_novos(tmp_path: Path, nome: str) -> None:
     sem = {k: v for k, v in CHAVE.items() if k != nome}

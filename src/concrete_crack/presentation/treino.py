@@ -123,6 +123,7 @@ from ..config.regras import (
     REGRAS_V1,
     VERSOES_REGRAS,
     RegrasPreRegistradas,
+    lado_do_tile,
 )
 from ..domain import registro_execucao as rx
 from ..domain.cabecalho_execucao import (
@@ -414,18 +415,12 @@ def conferir_regras(plano: Plano) -> None:
     Vale para o que é novo (rodar e escolher): só a versão atual serve (A93).
 
     Raises:
-        ValueError: Se o hash de ``REGRAS`` for outro, ou se o plano pedir uma
-            escala que o código ainda não treina.
+        ValueError: Se o hash de ``REGRAS`` for outro.
     """
     if hash_das_regras(dataclasses.asdict(REGRAS)) != plano.hash_regras:
         raise ValueError(
             "As regras do código não são as do plano: o commit clonado não é o "
             "do plano, ou as regras mudaram depois dele."
-        )
-    if plano.escala != FATOR_NATIVO:
-        raise ValueError(
-            f"O plano pede a escala {plano.escala}, e este código ainda treina e "
-            "escolhe só na nativa; a reduzida nasce na Sprint 4b (A105)."
         )
 
 
@@ -628,10 +623,17 @@ def conferir_tiles(
     return True
 
 
-def tiles_do_treino(raiz: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Os tiles nativos do treino, separados em com fissura e vazios (A72)."""
+def tiles_do_treino(
+    raiz: Path, escala: int = FATOR_NATIVO
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Os tiles do treino, separados em com fissura e vazios (A72).
+
+    Os identificadores são os da grade nativa, e com fissura é o tile com pelo
+    menos 1 pixel nativo de fissura: as duas listas são as mesmas em qualquer
+    escala. A escala só diz de onde as máscaras são lidas (A106).
+    """
     ids = ids_do_treino(carregar_indice_tiles(caminho_indice_tiles(raiz)))
-    tem_fissura = classificar_tiles(pasta_tiles(raiz, FONTE_TREINO), ids)
+    tem_fissura = classificar_tiles(pasta_tiles(raiz, FONTE_TREINO), ids, escala)
     return separar_por_fissura(ids, tem_fissura)
 
 
@@ -812,7 +814,7 @@ def rodar(
     precisao = dict(REGRAS.precisao_por_gpu)[gpu]
     inicio = _agora()
     conferir_tiles(raiz, commit)
-    com_fissura, vazios = tiles_do_treino(raiz)
+    com_fissura, vazios = tiles_do_treino(raiz, plano.escala)
     config = configuracao_do_treino(com_fissura, vazios, plano.seed, gpu)
     itens = fotos_da_validacao(raiz)
     conferir_contagens(
@@ -831,6 +833,7 @@ def rodar(
         IdentidadeExecucao(commit, plano.hash_regras),
         pasta / "checkpoints",
         pasta / f"{experiment_id}.json",
+        plano.escala,
     )
     ambiente = Ambiente(
         commit=commit,
@@ -850,7 +853,11 @@ def rodar(
     )
     portas = PortasTreino(
         executor=adaptadores.executor,
-        leitor=LeitorTilesPng(pasta_tiles(raiz, FONTE_TREINO)),
+        leitor=LeitorTilesPng(
+            pasta_tiles(raiz, FONTE_TREINO),
+            plano.escala,
+            REGRAS.regra_mascara_reduzida,
+        ),
         segmentador=adaptadores.segmentador,
         fotos=FotosValidacaoBrutas(itens, REGRAS.limiar_binarizacao),
         armazem=adaptadores.armazem,
@@ -1190,11 +1197,13 @@ def chave_do_cache(
 ) -> dict[str, object]:
     """O que, além do candidato, define a medida guardada no cache (A95).
 
-    Os cinco primeiros itens já estão no hash das regras, menos a precisão;
-    ficam por serem legíveis.
+    Os itens de ``_itens_legiveis`` já estão no hash das regras, menos a
+    precisão; ficam por serem legíveis. A escala vem do plano (A106).
     """
     return {
         **_itens_legiveis(REGRAS),
+        "escala": plano.escala,
+        "lado": lado_do_tile(REGRAS, plano.escala),
         "precisao": ambiente.precisao,
         "hash_regras": plano.hash_regras,
         "sha256_manifesto_pixels": sha256_do_arquivo(caminho_manifesto_pixels(raiz)),
@@ -1373,7 +1382,7 @@ def escolher(
         from ..infrastructure.escolha_torch import FabricaCandidatosTorch
 
         guarda = GuardaCheckpoints(pasta / "checkpoints", REGRAS.copias_last)
-        fabrica = FabricaCandidatosTorch(guarda, REGRAS)
+        fabrica = FabricaCandidatosTorch(guarda, REGRAS, escala=registro.plano.escala)
     shas = {c.epoca: fabrica.sha256(c.epoca) for c in candidatos}
     cache = CacheEscolhaJson(
         pasta_cache_escolha(raiz, experiment_id),

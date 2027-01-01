@@ -58,13 +58,23 @@ class ExecutorTorch:
 class LeitorTilesPng:
     """Cumpre o ``LeitorTiles`` com os PNG do comando ``tiles``."""
 
-    def __init__(self, pasta_tiles: Path) -> None:
-        """Guarda a pasta dos tiles da fonte (``pasta_tiles``)."""
+    def __init__(
+        self, pasta_tiles: Path, fator: int = 1, regra_mascara: str = "maioria"
+    ) -> None:
+        """Guarda de onde e como os tiles são lidos.
+
+        Args:
+            pasta_tiles: A pasta dos tiles da fonte.
+            fator: O fator de redução da escala do treino.
+            regra_mascara: ``REGRAS.regra_mascara_reduzida``.
+        """
         self.pasta_tiles = pasta_tiles
+        self.fator = fator
+        self.regra_mascara = regra_mascara
 
     def ler_lote(self, ids: Sequence[str]) -> list[tuple[np.ndarray, np.ndarray]]:
         """Lê os tiles de um lote, na ordem dos identificadores."""
-        return ler_lote(self.pasta_tiles, ids)
+        return ler_lote(self.pasta_tiles, ids, self.fator, self.regra_mascara)
 
 
 class ArmazemTorch:

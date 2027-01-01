@@ -45,7 +45,6 @@ SEM_CODIGO: dict[str, str] = {
     "unidades_bootstrap": "o bootstrap da comparação é da Sprint 4e",
     "limiares_rede": "a leitura dos vencedores na grade nova é da Sprint 4b",
     "tamanhos_minimos_rede": "a limpeza da rede é da Sprint 4d",
-    "regra_mascara_reduzida": "o treino na escala reduzida é da Sprint 4b",
     "perda_maxima_dice": "a decisão da resolução é da Sprint 4b",
     "tolerancia_f1": "o cálculo nasce antes da leitura da 4b (A103)",
     "minimo_pixels_tile": "o cálculo nasce antes da leitura da 4b (A103)",

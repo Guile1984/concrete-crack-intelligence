@@ -184,13 +184,6 @@ def test_plano_novo_sem_a_escala_e_recusado(raiz: Path) -> None:
         registro_de_dict(dados)
 
 
-def test_escala_reduzida_ainda_nao_roda_nem_e_escolhida(raiz: Path) -> None:
-    plano = planejar(raiz).plano
-    with pytest.raises(ValueError, match="nasce na Sprint 4b"):
-        treino.conferir_regras(plano)
-    treino.conferir_regras(dataclasses.replace(plano, escala=1))
-
-
 def test_main_planeja_na_escala_reduzida(raiz: Path, capsys) -> None:
     argv = ["--raiz", str(raiz), "planejar", "r1", "--seed", str(SEED), "--escala", "2"]
     argv += ["--hipotese", "h", "--variavel", "escala", "--referencia", S1]

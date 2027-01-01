@@ -35,14 +35,32 @@ def fissura_por_tile(
     return [int(recortar(mascara, x, y, lado).sum()) for y in ys for x in xs]
 
 
+def binarizar_contagem(contagem: np.ndarray, fator: int, regra: str) -> np.ndarray:
+    """Traz de volta ao binário a contagem de fissura de cada bloco (A99).
+
+    Args:
+        contagem: Pixels de fissura de cada bloco, de 0 a fator².
+        fator: Lado do bloco, em pixels nativos.
+        regra: ``"maioria"`` (pelo menos metade do bloco é fissura) ou
+            ``"qualquer"`` (pelo menos um pixel do bloco é fissura).
+
+    Raises:
+        ValueError: Se a regra for desconhecida.
+    """
+    if regra == MAIORIA:
+        return 2 * contagem.astype(np.int64) >= fator * fator
+    if regra == QUALQUER:
+        return contagem >= 1
+    raise ValueError(f"Regra desconhecida: {regra!r}.")
+
+
 def reduzir_mascara(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
     """Reduz a máscara e a traz de volta ao binário pela regra.
 
     Args:
         mascara: Máscara booleana na escala nativa.
         fator: Fator de redução.
-        regra: ``"maioria"`` (pelo menos metade do bloco é fissura) ou
-            ``"qualquer"`` (pelo menos um pixel do bloco é fissura).
+        regra: Como em ``binarizar_contagem``.
 
     Returns:
         Máscara booleana com altura e largura divididas pelo fator.
@@ -53,12 +71,7 @@ def reduzir_mascara(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
     """
     if mascara.dtype != np.bool_:
         raise ValueError("A máscara deve ser booleana.")
-    contagem = somar_blocos(mascara, fator)
-    if regra == MAIORIA:
-        return 2 * contagem >= fator * fator
-    if regra == QUALQUER:
-        return contagem >= 1
-    raise ValueError(f"Regra desconhecida: {regra!r}.")
+    return binarizar_contagem(somar_blocos(mascara, fator), fator, regra)
 
 
 def ida_e_volta(mascara: np.ndarray, fator: int, regra: str) -> np.ndarray:
