@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from concrete_crack.config.caminhos import caminho_split
+from concrete_crack.config.regras import REGRAS_V2
 from concrete_crack.domain.identidade_execucao import hash_das_regras
 from concrete_crack.domain.uma_variavel import (
     conferir_quantidade,
@@ -32,6 +33,7 @@ from test_treino_comando import montar_raiz
 
 RAIZ_REAL = Path(__file__).resolve().parents[1]
 S1 = "s1_seed20261205"
+E1 = "e1_escala2_seed20261205"
 SEED = 20261205
 
 
@@ -196,5 +198,21 @@ def test_main_planeja_na_escala_reduzida(raiz: Path, capsys) -> None:
 def test_split_e_registros_de_verdade_continuam_planejaveis(raiz: Path) -> None:
     """Os planos reais da pasta são lidos, e os JSON sem plano são pulados."""
     nomes = [p.experiment_id for p in treino.planos_registrados(raiz)]
-    assert nomes == [S1, "s1_seed20261206", "s1_seed20261207", "sonda_epocas_l4"]
+    assert nomes == [E1, S1, "s1_seed20261206", "s1_seed20261207", "sonda_epocas_l4"]
     assert caminho_split(raiz).exists()
+
+
+def test_o_plano_da_reduzida_so_muda_a_escala_em_relacao_ao_s1() -> None:
+    """O plano commitado do experimento de resolução, e não um de teste (A107)."""
+    pasta = RAIZ_REAL / "experiments"
+    plano = ler_registro(pasta / f"{E1}.json").plano
+    referencia = ler_registro(pasta / f"{S1}.json")
+    assert (plano.experiment_id, plano.escala, plano.seed) == (E1, 2, SEED)
+    assert plano.execucao_referencia == S1
+    assert plano.hash_regras == hash_das_regras(dataclasses.asdict(REGRAS_V2))
+    conferir_uma_variavel(
+        plano, referencia, treino.EQUIVALENTE_NO_S1, treino.NAO_MUDAM_O_TREINO
+    )
+    campos = ("sha256_manifesto", "sha256_split", "fonte_id", "versao_dataset")
+    for campo in campos:
+        assert getattr(plano, campo) == getattr(referencia.plano, campo), campo
