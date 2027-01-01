@@ -16,6 +16,7 @@ from concrete_crack.config.regras import REGRAS
 from concrete_crack.domain.ampliacao import ampliar_bilinear
 from concrete_crack.domain.pixels import reduzir_foto
 from concrete_crack.presentation import treino
+from concrete_crack.presentation.analise_erros import fabrica_na_cpu
 from test_escolha_torch import CANDIDATO, fabrica_com_candidato
 from test_sessao_torch import IDENTIDADE, SEED, pesos  # noqa: F401
 from test_treino_comando import montar_raiz, planejar_sem_referencia
@@ -148,3 +149,12 @@ def test_escolher_leva_a_escala_do_plano_a_fabrica(
             raiz, "r1", tmp_path, 1.0, fotos=fotos(), ambiente=AMBIENTE_ESCOLHA
         )
     assert visto == {"escala": escala}
+
+
+@pytest.mark.parametrize(("escala", "lado"), [(1, 512), (2, 256)])
+def test_a_fabrica_da_regravacao_usa_a_escala_do_plano(
+    tmp_path: Path, escala: int, lado: int
+) -> None:
+    """É por ela que o ``mapas_rede --treino`` prevê (A108)."""
+    fabrica = fabrica_na_cpu(tmp_path, "e1", escala)
+    assert (fabrica.escala, fabrica.lado) == (escala, lado)

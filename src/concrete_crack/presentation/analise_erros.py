@@ -524,14 +524,16 @@ def vencedor_da_selecao(raiz: Path, selecao: Selecao) -> Vencedor:
     return vencedor
 
 
-def fabrica_na_cpu(raiz: Path, experiment_id: str) -> FabricaSegmentadores:
-    """A U-Net na CPU, com os candidatos de um treino do S1."""
+def fabrica_na_cpu(
+    raiz: Path, experiment_id: str, escala: int = 1
+) -> FabricaSegmentadores:
+    """A U-Net na CPU, com os candidatos de um treino, na escala do plano dele."""
     from ..infrastructure.checkpoints import GuardaCheckpoints
     from ..infrastructure.escolha_torch import FabricaCandidatosTorch
 
     pasta = pasta_local_do_treino(raiz, experiment_id) / "checkpoints"
     return FabricaCandidatosTorch(
-        GuardaCheckpoints(pasta, REGRAS_V1.copias_last), REGRAS_V1
+        GuardaCheckpoints(pasta, REGRAS_V1.copias_last), REGRAS_V1, escala=escala
     )
 
 

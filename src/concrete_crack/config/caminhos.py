@@ -262,3 +262,16 @@ def caminho_manifesto_mapas_s1(raiz: Path) -> Path:
         ``manifests/mapas_rede_s1.json`` dentro da raiz.
     """
     return raiz / "manifests" / "mapas_rede_s1.json"
+
+
+def caminho_manifesto_mapas(raiz: Path, experiment_id: str) -> Path:
+    """Devolve o caminho do manifesto dos mapas de um treino fora do S1 (A108).
+
+    Args:
+        raiz: Raiz do projeto.
+        experiment_id: O treino.
+
+    Returns:
+        ``manifests/mapas_rede_<experiment_id>.json`` dentro da raiz.
+    """
+    return raiz / "manifests" / f"mapas_rede_{experiment_id}.json"
