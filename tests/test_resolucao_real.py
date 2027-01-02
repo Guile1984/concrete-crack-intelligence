@@ -15,6 +15,7 @@ from concrete_crack.config.caminhos import caminho_split
 from concrete_crack.config.regras import REGRAS
 from concrete_crack.domain.sobrevivencia import escolher_regra
 from concrete_crack.infrastructure.arquivos import sha256_do_arquivo
+from concrete_crack.presentation.comparar_resolucao import caminho_comparacao
 from concrete_crack.presentation.medicao_reducao import (
     GANHO_MINIMO_CLDICE,
     caminho_continuidade,
@@ -39,9 +40,10 @@ def medias(dados: dict, metrica: str) -> dict[str, float]:
     }
 
 
-def test_o_arquivo_nao_mudou_e_e_o_unico_da_pasta() -> None:
+def test_o_arquivo_nao_mudou_e_a_pasta_so_tem_os_dois_relatorios() -> None:
     assert sha256_do_arquivo(ARQUIVO) == SHA256
-    assert [p.name for p in ARQUIVO.parent.iterdir()] == [ARQUIVO.name]
+    esperados = {ARQUIVO.name, caminho_comparacao(RAIZ).name}
+    assert {p.name for p in ARQUIVO.parent.iterdir()} == esperados
 
 
 def test_mediu_as_320_fotos_do_treino_e_nenhuma_outra(dados: dict) -> None:
