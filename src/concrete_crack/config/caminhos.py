@@ -275,3 +275,15 @@ def caminho_manifesto_mapas(raiz: Path, experiment_id: str) -> Path:
         ``manifests/mapas_rede_<experiment_id>.json`` dentro da raiz.
     """
     return raiz / "manifests" / f"mapas_rede_{experiment_id}.json"
+
+
+def caminho_configuracao_final(raiz: Path) -> Path:
+    """Devolve o caminho da configuração congelada antes do teste (A111).
+
+    Args:
+        raiz: Raiz do projeto.
+
+    Returns:
+        ``manifests/configuracao_final.json`` dentro da raiz.
+    """
+    return raiz / "manifests" / "configuracao_final.json"

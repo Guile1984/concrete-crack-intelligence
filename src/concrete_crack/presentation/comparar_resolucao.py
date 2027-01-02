@@ -94,9 +94,15 @@ def e_ensaio(candidata: RegistroExecucao, referencia: RegistroExecucao) -> bool:
     )
 
 
-def _mapas_gravados(
+def mapas_gravados(
     raiz: Path, vencedor: Vencedor, nomes: Sequence[str]
 ) -> dict[str, MapaGravado]:
+    """Os mapas de um vencedor, pelo manifesto, conferidos contra as fotos.
+
+    Raises:
+        FileNotFoundError: Se o manifesto não existir.
+        ValueError: Se ele não tiver os mapas do vencedor exatamente nestas fotos.
+    """
     treino, epoca = vencedor.experiment_id, vencedor.candidato.epoca
     manifesto = ler_manifesto(raiz, manifesto_do_treino(raiz, treino))
     gravados = manifesto.get((treino, epoca), ())
@@ -152,7 +158,7 @@ def medir(
     """
     nomes = [foto for foto, _ in fotos]
     vencedores = [vencedor_do_registro(registro) for registro in registros]
-    gravados = [_mapas_gravados(raiz, v, nomes) for v in vencedores]
+    gravados = [mapas_gravados(raiz, v, nomes) for v in vencedores]
 
     def mapa(i: int, foto: str) -> np.ndarray:
         v = vencedores[i]
@@ -239,18 +245,20 @@ def diferenca(
     )
 
 
-def _complementares(lado: Lado) -> dict:
+def complementares(
+    tolerancias: Sequence[ContagensTolerancia], tiles: Sequence[ContagensTiles]
+) -> dict:
     """As métricas da A103: a média por foto e a conta sobre todos os tiles."""
     somados = ContagensTiles(
         *(
-            sum(getattr(t, nome) for t in lado.tiles)
+            sum(getattr(t, nome) for t in tiles)
             for nome in ("positivos", "achados", "vazios", "alarmes", "fora")
         )
     )
     return {
-        "f1_tolerante": media([f1_tolerante(t) for t in lado.tolerancias]).valor,
-        "recall_por_tile": media([t.recall for t in lado.tiles]).valor,
-        "alarme_falso_por_tile": media([t.alarme_falso for t in lado.tiles]).valor,
+        "f1_tolerante": media([f1_tolerante(t) for t in tolerancias]).valor,
+        "recall_por_tile": media([t.recall for t in tiles]).valor,
+        "alarme_falso_por_tile": media([t.alarme_falso for t in tiles]).valor,
         "tiles": asdict(somados),
         "recall_todos_os_tiles": somados.recall,
         "alarme_falso_todos_os_tiles": somados.alarme_falso,
@@ -271,7 +279,7 @@ def _um_lado(lado: Lado) -> dict:
         "recall": resumo.recall.valor,
         "cldice_por_limiar": list(lado.medida.cldice_por_limiar),
         "dice_por_limiar": list(lado.medida.dice_por_limiar),
-        "complementares": _complementares(lado),
+        "complementares": complementares(lado.tolerancias, lado.tiles),
         "fotos": {
             a.imagem: {
                 "pixels": [getattr(a.pixels, n) for n in ("vp", "fp", "fn", "vn")],

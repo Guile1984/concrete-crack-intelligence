@@ -43,7 +43,6 @@ SEM_CODIGO: dict[str, str] = {
     "metrica_decisao": "o código da comparação no teste é da Sprint 4e",
     "avaliacoes_teste_por_conjunto": "o selo do teste nasce antes da Sprint 4e",
     "unidades_bootstrap": "o bootstrap da comparação é da Sprint 4e",
-    "tamanhos_minimos_rede": "a limpeza da rede é da Sprint 4d",
     "proporcao_relevante_mascaras": "calibrou a inspeção das máscaras, encerrada",
     "epocas_sonda": "a sonda está encerrada; o limite foi digitado no comando",
 }
