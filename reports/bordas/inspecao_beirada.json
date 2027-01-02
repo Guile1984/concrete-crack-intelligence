@@ -1,0 +1,170 @@
+{
+ "formato": 1,
+ "passo": "16f",
+ "data": "2027-01-02",
+ "conjunto": "validacao",
+ "avaliador": "Gui",
+ "regra": {
+  "fotos": [
+   "rgb/274.jpg",
+   "rgb/526.JPG",
+   "rgb/563.JPG",
+   "rgb/207.jpg"
+  ],
+  "experiment_id": "s1_seed20261205",
+  "epoca": 25,
+  "limiar": 0.85,
+  "faixa_px": 64,
+  "minimo_px": 100,
+  "maximo_por_foto": 3,
+  "pergunta": "Existe fissura dentro desta mancha, sem contar as bordas?",
+  "respostas": [
+   "sim",
+   "não",
+   "dúvida"
+  ],
+  "leitura": {
+   "sim": "o gabarito para antes da beirada",
+   "não": "a rede marca a mais na beirada",
+   "sem maioria": "hipótese aberta"
+  }
+ },
+ "manchas": [
+  {
+   "numero": 1,
+   "foto": "rgb/274.jpg",
+   "altura_foto": 2448,
+   "largura_foto": 3264,
+   "area_px": 1743,
+   "caixa": [
+    1663,
+    3249,
+    1867,
+    3263
+   ],
+   "tons_mais_escura": 28.5,
+   "encosta_no_gabarito": false,
+   "resposta": "não",
+   "respostas_anteriores": [],
+   "divergencia_do_claude": true
+  },
+  {
+   "numero": 2,
+   "foto": "rgb/274.jpg",
+   "altura_foto": 2448,
+   "largura_foto": 3264,
+   "area_px": 1213,
+   "caixa": [
+    2304,
+    3210,
+    2447,
+    3247
+   ],
+   "tons_mais_escura": 26.2,
+   "encosta_no_gabarito": false,
+   "resposta": "não",
+   "respostas_anteriores": [],
+   "divergencia_do_claude": true
+  },
+  {
+   "numero": 3,
+   "foto": "rgb/526.JPG",
+   "altura_foto": 4032,
+   "largura_foto": 3024,
+   "area_px": 154,
+   "caixa": [
+    3970,
+    1634,
+    4021,
+    1653
+   ],
+   "tons_mais_escura": 19.0,
+   "encosta_no_gabarito": true,
+   "resposta": "não",
+   "respostas_anteriores": [],
+   "divergencia_do_claude": false
+  },
+  {
+   "numero": 4,
+   "foto": "rgb/526.JPG",
+   "altura_foto": 4032,
+   "largura_foto": 3024,
+   "area_px": 101,
+   "caixa": [
+    0,
+    1668,
+    24,
+    1694
+   ],
+   "tons_mais_escura": 34.6,
+   "encosta_no_gabarito": true,
+   "resposta": "não",
+   "respostas_anteriores": [],
+   "divergencia_do_claude": false
+  },
+  {
+   "numero": 5,
+   "foto": "rgb/563.JPG",
+   "altura_foto": 4032,
+   "largura_foto": 3024,
+   "area_px": 167,
+   "caixa": [
+    3110,
+    0,
+    3138,
+    25
+   ],
+   "tons_mais_escura": 28.0,
+   "encosta_no_gabarito": false,
+   "resposta": "não",
+   "respostas_anteriores": [],
+   "divergencia_do_claude": true
+  }
+ ],
+ "observacao": "Dentro do contorno há manchas, e não fissura; lida com as bordas da mancha, e não as da foto.",
+ "leitura": "a rede marca a mais na beirada",
+ "vaos": [
+  {
+   "foto": "rgb/479.JPG",
+   "mancha_px": 6821,
+   "recorte": [
+    2217,
+    387,
+    384
+   ],
+   "redes": {
+    "s1_seed20261205": {
+     "limiar": 0.85,
+     "marca_da_mancha_px": 6503,
+     "so_a_rede_no_recorte_px": 7696
+    },
+    "e1_escala2_seed20261205": {
+     "limiar": 0.55,
+     "marca_da_mancha_px": 6816,
+     "so_a_rede_no_recorte_px": 10571
+    }
+   }
+  },
+  {
+   "foto": "rgb/546.JPG",
+   "mancha_px": 2144,
+   "recorte": [
+    1472,
+    2621,
+    200
+   ],
+   "redes": {
+    "s1_seed20261205": {
+     "limiar": 0.85,
+     "marca_da_mancha_px": 2074,
+     "so_a_rede_no_recorte_px": 2762
+    },
+    "e1_escala2_seed20261205": {
+     "limiar": 0.55,
+     "marca_da_mancha_px": 2144,
+     "so_a_rede_no_recorte_px": 3435
+    }
+   }
+  }
+ ]
+}
